@@ -57,7 +57,9 @@
         <button id="downloadPageBtn">Download Page</button>
     </div>
 
-    <div id="fontPanel">
+    <div id="fontPanel" class="floatingPanel">
+        <div class="panelDragHandle">Edit Text Menu</div>
+        <div class="panelContent">
         <label>Edit Text</label><br>
         <textarea id="textEditBox" rows="2"></textarea>
         <br><br>
@@ -127,11 +129,17 @@
             <label>Shadow Color C</label>
             <input type="color" id="shadowCColorPicker" value="#15a033">
         </div>
+        </div>
+        <div class="panelResizeHandle" aria-label="Resize edit text menu"></div>
     </div>
 
-    <div id="layerPanel">
-        <button id="frontBtn">Bring Front</button>
-        <button id="backBtnLayer">Send Back</button>
+    <div id="layerPanel" class="floatingPanel">
+        <div class="panelDragHandle">Layer Menu</div>
+        <div class="panelContent">
+            <button id="frontBtn">Bring Front</button>
+            <button id="backBtnLayer">Send Back</button>
+        </div>
+        <div class="panelResizeHandle" aria-label="Resize layer menu"></div>
     </div>
 </div>
 

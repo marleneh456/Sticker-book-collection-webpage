@@ -65,6 +65,164 @@ const downloadPageBtn = document.getElementById("downloadPageBtn");
 const frontBtn = document.getElementById("frontBtn");
 const backBtnLayer = document.getElementById("backBtnLayer");
 
+
+// --- Draggable and Resizable Menu Panels ---
+let floatingPanelZIndex = 120;
+
+function saveFloatingPanelState(panel) {
+    const state = {
+        left: panel.style.left,
+        top: panel.style.top,
+        width: panel.style.width,
+        height: panel.style.height
+    };
+
+    localStorage.setItem(`stickerBook-${panel.id}`, JSON.stringify(state));
+}
+
+function loadFloatingPanelState(panel) {
+    const savedState = localStorage.getItem(`stickerBook-${panel.id}`);
+    if (!savedState) return;
+
+    try {
+        const state = JSON.parse(savedState);
+
+        if (state.left) {
+            panel.style.left = state.left;
+            panel.style.right = "auto";
+        }
+        if (state.top) panel.style.top = state.top;
+        if (state.width) panel.style.width = state.width;
+        if (state.height) panel.style.height = state.height;
+    } catch (error) {
+        console.error(`Could not load ${panel.id} position:`, error);
+    }
+}
+
+function keepFloatingPanelInsideScreen(panel) {
+    const containerRect = bookContainer.getBoundingClientRect();
+    const panelRect = panel.getBoundingClientRect();
+
+    let left = panelRect.left - containerRect.left;
+    let top = panelRect.top - containerRect.top;
+
+    const maxLeft = Math.max(0, containerRect.width - panelRect.width);
+    const maxTop = Math.max(0, containerRect.height - panelRect.height);
+
+    left = Math.max(0, Math.min(left, maxLeft));
+    top = Math.max(0, Math.min(top, maxTop));
+
+    panel.style.right = "auto";
+    panel.style.left = `${left}px`;
+    panel.style.top = `${top}px`;
+}
+
+function enableFloatingPanel(panel) {
+    const dragHandle = panel.querySelector(".panelDragHandle");
+    const resizeHandle = panel.querySelector(".panelResizeHandle");
+
+    if (!dragHandle || !resizeHandle) return;
+
+    panel.addEventListener("pointerdown", () => {
+        floatingPanelZIndex += 1;
+        panel.style.zIndex = floatingPanelZIndex;
+    });
+
+    dragHandle.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+
+        const containerRect = bookContainer.getBoundingClientRect();
+        const panelRect = panel.getBoundingClientRect();
+        const startPointerX = event.clientX;
+        const startPointerY = event.clientY;
+        const startLeft = panelRect.left - containerRect.left;
+        const startTop = panelRect.top - containerRect.top;
+
+        panel.style.right = "auto";
+        panel.style.left = `${startLeft}px`;
+        panel.style.top = `${startTop}px`;
+        panel.classList.add("panelMoving");
+        dragHandle.setPointerCapture(event.pointerId);
+
+        const movePanel = (moveEvent) => {
+            let newLeft = startLeft + moveEvent.clientX - startPointerX;
+            let newTop = startTop + moveEvent.clientY - startPointerY;
+
+            const maxLeft = Math.max(0, bookContainer.clientWidth - panel.offsetWidth);
+            const maxTop = Math.max(0, bookContainer.clientHeight - panel.offsetHeight);
+
+            newLeft = Math.max(0, Math.min(newLeft, maxLeft));
+            newTop = Math.max(0, Math.min(newTop, maxTop));
+
+            panel.style.left = `${newLeft}px`;
+            panel.style.top = `${newTop}px`;
+        };
+
+        const stopDragging = (endEvent) => {
+            panel.classList.remove("panelMoving");
+
+            if (dragHandle.hasPointerCapture(endEvent.pointerId)) {
+                dragHandle.releasePointerCapture(endEvent.pointerId);
+            }
+
+            dragHandle.removeEventListener("pointermove", movePanel);
+            saveFloatingPanelState(panel);
+        };
+
+        dragHandle.addEventListener("pointermove", movePanel);
+        dragHandle.addEventListener("pointerup", stopDragging, { once: true });
+        dragHandle.addEventListener("pointercancel", stopDragging, { once: true });
+    });
+
+    resizeHandle.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+
+        const startPointerX = event.clientX;
+        const startPointerY = event.clientY;
+        const startWidth = panel.offsetWidth;
+        const startHeight = panel.offsetHeight;
+        const panelRect = panel.getBoundingClientRect();
+        const containerRect = bookContainer.getBoundingClientRect();
+
+        panel.classList.add("panelResizing");
+        resizeHandle.setPointerCapture(event.pointerId);
+
+        const resizePanel = (moveEvent) => {
+            const minimumWidth = window.matchMedia("(max-width: 1300px) and (max-height: 2700px)").matches ? 98 : 180;
+            const minimumHeight = window.matchMedia("(max-width: 1300px) and (max-height: 2700px)").matches ? 80 : 100;
+            const availableWidth = containerRect.right - panelRect.left;
+            const availableHeight = containerRect.bottom - panelRect.top;
+
+            let newWidth = startWidth + moveEvent.clientX - startPointerX;
+            let newHeight = startHeight + moveEvent.clientY - startPointerY;
+
+            newWidth = Math.max(minimumWidth, Math.min(newWidth, availableWidth));
+            newHeight = Math.max(minimumHeight, Math.min(newHeight, availableHeight));
+
+            panel.style.width = `${newWidth}px`;
+            panel.style.height = `${newHeight}px`;
+        };
+
+        const stopResizing = (endEvent) => {
+            panel.classList.remove("panelResizing");
+
+            if (resizeHandle.hasPointerCapture(endEvent.pointerId)) {
+                resizeHandle.releasePointerCapture(endEvent.pointerId);
+            }
+
+            resizeHandle.removeEventListener("pointermove", resizePanel);
+            keepFloatingPanelInsideScreen(panel);
+            saveFloatingPanelState(panel);
+        };
+
+        resizeHandle.addEventListener("pointermove", resizePanel);
+        resizeHandle.addEventListener("pointerup", stopResizing, { once: true });
+        resizeHandle.addEventListener("pointercancel", stopResizing, { once: true });
+    });
+}
+
 // --- 4. Database Functions ---
 function saveData() {
     if (!db) return;
@@ -109,6 +267,7 @@ function renderPage() {
         div.style.transform = `rotate(${item.rotation || 0}deg)`;
         div.style.touchAction = "none"; 
 
+        // Keep the displayed degree between 0 and 359.
         let displayRot = Math.round((item.rotation || 0) % 360);
         if (displayRot < 0) displayRot += 360;
 
@@ -118,7 +277,7 @@ function renderPage() {
                              <button class="deleteBtn">x</button>
                              <div class="resizeHandle"></div>
                              <div class="rotateHandle"></div>
-                             <div class="rotateLabel">${displayRot}°</div>`;
+                             <div class="rotateLabel" style="transform:translateX(-50%) rotate(${-(item.rotation || 0)}deg);">${displayRot}&#176;</div>`;
         } else {
             div.classList.add("textItem");
             div.style.fontFamily = item.font;
@@ -131,7 +290,7 @@ function renderPage() {
                              <button class="deleteBtn">x</button>
                              <div class="resizeHandle"></div>
                              <div class="rotateHandle"></div>
-                             <div class="rotateLabel">${displayRot}°</div>`;
+                             <div class="rotateLabel" style="transform:translateX(-50%) rotate(${-(item.rotation || 0)}deg);">${displayRot}&#176;</div>`;
         }
 
         page.appendChild(div);
@@ -300,9 +459,14 @@ function enableRotate(div, index) {
             let angle = Math.atan2(me.clientY - (rect.top + rect.height / 2), me.clientX - (rect.left + rect.width / 2)) * 180 / Math.PI + 90;
             div.style.transform = `rotate(${angle}deg)`;
             pages[currentPage][index].rotation = angle;
+            // Keep the displayed degree between 0 and 359.
             let displayRot = Math.round(angle % 360);
             if (displayRot < 0) displayRot += 360;
-            div.querySelector(".rotateLabel").innerText = displayRot + "°";
+            const rotateLabel = div.querySelector(".rotateLabel");
+            rotateLabel.textContent = displayRot + String.fromCharCode(176);
+
+            // Counter-rotate the degree label so the number stays upright.
+            rotateLabel.style.transform = `translateX(-50%) rotate(${-angle}deg)`;
         };
         const endRotate = (me) => { 
             handle.releasePointerCapture(me.pointerId);
@@ -450,6 +614,21 @@ page.onpointerdown = (e) => {
         fontPanel.style.display = "none"; layerPanel.style.display = "none"; selectedItem = null;
     }
 };
+
+
+[fontPanel, layerPanel].forEach((panel) => {
+    loadFloatingPanelState(panel);
+    enableFloatingPanel(panel);
+});
+
+window.addEventListener("resize", () => {
+    [fontPanel, layerPanel].forEach((panel) => {
+        if (panel.style.display !== "none") {
+            keepFloatingPanelInsideScreen(panel);
+            saveFloatingPanelState(panel);
+        }
+    });
+});
 
 // --- Touch-Optimized Layering Logic ---
 const handleLayerChange = (action) => {
