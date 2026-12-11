@@ -19,3 +19,14 @@ to the last page. Escape or Exit returns to the editor/cover without changing
 Presentation Mode adds no external libraries. The earlier project's external
  font and page-export dependencies are unchanged; this is not a full offline
  conversion. A browser may deny fullscreen; the viewer still fills the tab.
+
+GITHUB PAGES
+Extract the ZIP and copy the contents of Sticker-book-collection-webpage into
+ the same GitHub Pages publishing folder where index.html already lives. Include
+ presentation.js, style.css, script.js, index.html, icon/ and wallpapers/.
+ Commit and push to the existing publishing branch. All new scripts and assets
+ use relative paths so the presentation button works from a repository subpath.
+ Once Pages finishes deploying, refresh the website (Ctrl+F5 on Windows).
+ Existing saved items are browser- and origin-specific: local files and GitHub
+ Pages do not share a database. Keep using the same deployed URL and browser
+ profile to see the existing collection. No automatic cross-device sync.
