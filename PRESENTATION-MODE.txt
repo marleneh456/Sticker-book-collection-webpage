@@ -1,0 +1,21 @@
+STICKER BOOK — PRESENTATION MODE
+
+Open index.html from the same project location/URL you used before if you want
+to access your existing browser-saved collection. No database schema changes
+are made by this update. Keep your original project and browser data backed up.
+
+Click Presentation Mode on the cover or in the editor's main menu. The viewer
+ starts with the cover, requests fullscreen, and displays every page in order.
+ The cover enters from the left; every other page enters from the right. Each
+ Orbit-style animation lasts 7 seconds. This is a web recreation of the effect,
+ not the proprietary presentation application's exact animation engine.
+
+After a transition finishes, click the slide, press Right Arrow or Space, or
+ use the Next button. Left Arrow goes back. Home returns to the cover, End goes
+to the last page. Escape or Exit returns to the editor/cover without changing
+ the collection. The final slide's End button exits. Moving the pointer brings
+ back the presentation controls. The Full Screen/Windowed button toggles display.
+
+Presentation Mode adds no external libraries. The earlier project's external
+ font and page-export dependencies are unchanged; this is not a full offline
+ conversion. A browser may deny fullscreen; the viewer still fills the tab.

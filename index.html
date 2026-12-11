@@ -14,6 +14,7 @@
 <body>
 
 <div id="coverScreen">
+    <button id="presentCoverBtn" class="presentationLaunch" type="button">&#9654; Presentation Mode</button>
     <div class="coverContent">
         <h1>My Sticker Book</h1>
         <button id="openBookBtn">Open Book</button>
@@ -51,6 +52,7 @@
         <br><br>
 
         <button id="resetPageBtn">Reset Page</button>
+        <button id="presentBookBtn" type="button">Presentation Mode</button>
     </div>
 
 </div>
@@ -173,6 +175,18 @@
     </div>
 </div>
 
+<section id="presentationScreen" hidden role="dialog" aria-modal="true" aria-label="Sticker Book Presentation" tabindex="-1">
+    <div id="presentationStage" aria-label="Click to advance"></div>
+    <div id="presentationControls" aria-label="Presentation controls">
+        <button id="presentationPrevious" type="button" aria-label="Previous slide">&#10094;</button>
+        <span id="presentationCounter" aria-live="polite"></span>
+        <button id="presentationNext" type="button" aria-label="Next slide">&#10095;</button>
+        <button id="presentationFullscreen" type="button">Full Screen</button>
+        <button id="presentationExit" type="button">Exit</button>
+    </div>
+    <div id="presentationHint">Click or press &#8594; to advance &middot; Esc to exit</div>
+</section>
 <script src="script.js"></script>
+<script src="presentation.js"></script>
 </body>
 </html>
