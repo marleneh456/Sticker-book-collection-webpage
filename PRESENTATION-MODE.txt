@@ -6,7 +6,9 @@ are made by this update. Keep your original project and browser data backed up.
 
 Click Presentation Mode on the cover or in the editor's main menu. The viewer
  starts with the cover, requests fullscreen, and displays every page in order.
- The cover enters from the left; every other page enters from the right. Each
+ The cover initially enters from the left. Forward navigation enters from the
+ right; backward navigation enters from the left (including the previous
+ page button, keyboard arrows, and Home/End navigation). Each
  Orbit-style animation lasts 7 seconds. This is a web recreation of the effect,
  not the proprietary presentation application's exact animation engine.
 

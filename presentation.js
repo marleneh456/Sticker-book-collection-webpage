@@ -78,13 +78,14 @@
     }
     // Orbit-style motion: two flat slides circle an imaginary vertical axis,
     // receding and rotating in perspective rather than flipping on a book hinge.
-    // Direction is tied to the destination: cover enters left; pages enter right.
+    // Initial cover enters from the left. Subsequent transitions follow navigation:
+    // forward enters from the right, backward enters from the left.
     function showSlide(target) {
         if (!active || busy || target === index || target < 0 || target >= slides.length) return;
         const token = ++generation;
         const outgoing = stage.querySelector('.presentationSlide');
         const incoming = createSlide(slides[target]);
-        const side = target === 0 ? -1 : 1;
+        const side = index < 0 || target < index ? -1 : 1;
         index = target; busy = true; updateControls();
         stage.append(incoming); sizeSlides();
         const orbit = (x, angle, scale) => `translate3d(${x}%,0,0) rotateY(${angle}deg) scale(${scale})`;
