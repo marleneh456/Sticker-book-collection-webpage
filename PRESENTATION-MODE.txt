@@ -13,10 +13,14 @@ Click Presentation Mode on the cover or in the editor's main menu. The viewer
  not the proprietary presentation application's exact animation engine.
 
 After a transition finishes, click the slide, press Right Arrow or Space, or
- use the Next button. Left Arrow goes back. Home returns to the cover, End goes
+ tap/click the translucent right arrow at the screen edge. The left edge arrow
+ goes back, including on touchscreens. Both remain visible when the toolbar
+ fades, with unavailable arrows dimmed during transitions or on the cover.
+ Left Arrow on the keyboard also goes back. Home returns to the cover, End goes
 to the last page. Escape or Exit returns to the editor/cover without changing
- the collection. The final slide's End button exits. Moving the pointer brings
- back the presentation controls. The Full Screen/Windowed button toggles display.
+ the collection. The final slide's right arrow exits. Moving the pointer or touching the screen
+ brings back the presentation controls. On touchscreens the faded bottom
+ toolbar remains tappable for Exit and Full Screen. The Full Screen/Windowed button toggles display.
 
 Presentation Mode adds no external libraries. The earlier project's external
  font and page-export dependencies are unchanged; this is not a full offline

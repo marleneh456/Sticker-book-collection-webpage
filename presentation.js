@@ -74,7 +74,7 @@
         previous.disabled = busy || index <= 0;
         next.disabled = busy;
         next.setAttribute('aria-label', index === slides.length - 1 ? 'End presentation' : 'Next slide');
-        next.textContent = index === slides.length - 1 ? 'End' : '❯';
+        next.title = index === slides.length - 1 ? 'End presentation' : 'Next slide';
     }
     // Orbit-style motion: two flat slides circle an imaginary vertical axis,
     // receding and rotating in perspective rather than flipping on a book hinge.
@@ -156,6 +156,7 @@
     fullscreen.addEventListener('click',toggleFullscreen);
     stage.addEventListener('click',advance);
     screen.addEventListener('pointermove',showControls);
+    screen.addEventListener('pointerdown',showControls);
     screen.addEventListener('focusin',showControls);
     window.addEventListener('resize',sizeSlides);
     document.addEventListener('fullscreenchange',() => {

@@ -693,3 +693,39 @@ html, body{
 #presentationScreen.presentationIdle #presentationControls:not(:focus-within), #presentationScreen.presentationIdle #presentationHint { opacity:0; pointer-events:none; }
 #presentationScreen.presentationIdle #presentationStage { cursor:none; }
 @media(max-width:500px) { #presentationControls { gap:4px; } #presentationControls button { padding:7px; font-size:12px; } #presentationCounter { font-size:11px; } }
+
+
+/* Presentation edge navigation: visible even when the toolbar fades away. */
+.presentationEdgeArrow {
+    position: absolute; z-index: 6; top: 50%; transform: translateY(-50%);
+    display: flex; align-items: center; justify-content: center;
+    width: clamp(60px, 6vw, 92px); height: clamp(76px, 10vh, 108px);
+    padding: 8px; border: 0; border-radius: 50%; background: transparent;
+    color: #fff; opacity: .34; cursor: pointer; touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent; user-select: none;
+    transition: opacity .18s ease, background-color .18s ease;
+}
+#presentationPrevious { left: max(12px, env(safe-area-inset-left)); }
+#presentationNext { right: max(12px, env(safe-area-inset-right)); }
+.presentationEdgeArrow svg {
+    width: 48px; height: 48px; max-width: 100%; pointer-events: none;
+    fill: none; stroke: currentColor; stroke-width: 4;
+    stroke-linecap: round; stroke-linejoin: round;
+    filter: drop-shadow(0 0 1px #000) drop-shadow(0 1px 2px #000);
+}
+@media (hover: hover) and (pointer: fine) {
+    .presentationEdgeArrow:not(:disabled):hover { opacity: .82; background: #00000014; }
+}
+.presentationEdgeArrow:not(:disabled):active,
+.presentationEdgeArrow:focus-visible { opacity: .9; background: #00000020; }
+.presentationEdgeArrow:focus-visible { outline: 2px solid #ffffffb3; outline-offset: 2px; }
+.presentationEdgeArrow:disabled { opacity: .11; cursor: default; }
+#presentationStage, #presentationControls button { touch-action: manipulation; }
+@media (any-pointer: coarse) {
+    .presentationEdgeArrow { width: 68px; height: 88px; }
+    /* Touch has no hover to recover the toolbar: leave Exit and Full Screen tappable. */
+    #presentationScreen.presentationIdle #presentationControls:not(:focus-within) {
+        opacity: .38; pointer-events: auto;
+    }
+    #presentationControls button { min-height: 44px; }
+}

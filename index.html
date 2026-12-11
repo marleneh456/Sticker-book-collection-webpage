@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Aldrich&family=Anybody:ital,wght@0,100..900;1,100..900&family=Big+Shoulders+Inline:opsz,wght@10..72,100..900&family=Changa+One:ital@0;1&family=Charm:wght@400;700&family=Charmonman:wght@400;700&family=Cookie&family=Doto:wght@100..900&family=Estonia&family=Gemunu+Libre:wght@200..800&family=Gowun+Dodum&family=Grape+Nuts&family=Hepta+Slab:wght@1..900&family=Lexend:wght@100..900&family=Lobster&family=Nanum+Gothic+Coding&family=Nova+Round&family=Oleo+Script+Swash+Caps:wght@400;700&family=Orbitron:wght@400..900&family=Playwrite+US+Modern:wght@100..400&family=Poiret+One&family=Press+Start+2P&family=Qwitcher+Grypen:wght@400;700&family=Rethink+Sans:ital,wght@0,400..800;1,400..800&family=Roboto:ital,wght@0,100..900;1,100..900&family=Send+Flowers&family=Sofia&family=Tourney:ital,wght@0,100..900;1,100..900&family=Train+One&family=Updock&family=Wallpoet&family=Zen+Dots&display=swap" rel="stylesheet">
     <link rel="icon" href="icon/note-book.png" type="image/png">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=3">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 </head>
 <body>
@@ -177,16 +177,20 @@
 
 <section id="presentationScreen" hidden role="dialog" aria-modal="true" aria-label="Sticker Book Presentation" tabindex="-1">
     <div id="presentationStage" aria-label="Click to advance"></div>
+    <button id="presentationPrevious" class="presentationEdgeArrow" type="button" aria-label="Previous slide" title="Previous slide">
+        <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="M29 10 L15 24 L29 38"/></svg>
+    </button>
+    <button id="presentationNext" class="presentationEdgeArrow" type="button" aria-label="Next slide" title="Next slide">
+        <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="M19 10 L33 24 L19 38"/></svg>
+    </button>
     <div id="presentationControls" aria-label="Presentation controls">
-        <button id="presentationPrevious" type="button" aria-label="Previous slide">&#10094;</button>
         <span id="presentationCounter" aria-live="polite"></span>
-        <button id="presentationNext" type="button" aria-label="Next slide">&#10095;</button>
         <button id="presentationFullscreen" type="button">Full Screen</button>
         <button id="presentationExit" type="button">Exit</button>
     </div>
-    <div id="presentationHint">Click or press &#8594; to advance &middot; Esc to exit</div>
+    <div id="presentationHint">Tap or click the arrows to navigate &middot; Esc or Exit to leave</div>
 </section>
 <script src="script.js"></script>
-<script src="presentation.js?v=2"></script>
+<script src="presentation.js?v=3"></script>
 </body>
 </html>
