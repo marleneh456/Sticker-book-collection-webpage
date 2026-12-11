@@ -13,7 +13,8 @@ html, body{
     position:fixed;
     width:100%;
     height:100%;
-    background-image:url("https://img.freepik.com/free-vector/dark-blue-polygonal-mosaic-background_1035-18012.jpg");
+    background-color:#04376f;
+    background-image:url("wallpapers/cover-blue.svg");
     background-size:cover;
     background-position:center;
     display:flex;
@@ -608,3 +609,61 @@ html, body{
         border-bottom-width: 2px;
     }
 }
+
+
+/* Per-page wallpaper menu; outside the canvas so it is never exported. */
+#backgroundBtn {
+    position:absolute; top:20px; right:3%; z-index:110; display:flex;
+    align-items:center; justify-content:center; gap:8px; padding:10px 17px;
+    border:1px solid #0b69c8; border-radius:6px; background:#116dcc;
+    color:white; font:bold 14px Arial,sans-serif; cursor:pointer;
+    box-shadow:0 3px 8px #0002;
+}
+#backgroundBtn:hover, #backgroundBtn[aria-expanded="true"] { background:#095bb0; }
+#backgroundPanel {
+    position:absolute; z-index:130; top:70px; right:3%; width:330px;
+    max-width:calc(100% - 24px); max-height:calc(100vh - 86px);
+    background:white; color:#253049; border:1px solid #dce4f1;
+    border-radius:10px; box-shadow:0 8px 28px #172b4c30;
+    overflow:auto; font:14px Arial,sans-serif;
+}
+#backgroundPanel[hidden] { display:none; }
+.backgroundHeader { display:flex; justify-content:space-between; align-items:center; background:#116dcc; color:white; padding:9px 14px; position:sticky; top:0; z-index:1; }
+.backgroundHeader h2 { margin:0; font-size:16px; }
+#closeBackgroundBtn { border:0; background:transparent; color:white; font:26px Arial; cursor:pointer; line-height:1; padding:0 4px; }
+.backgroundContent { padding:14px; }
+.backgroundContent h3 { font-size:13px; margin:14px 0 8px; }
+#backgroundPageLabel { margin:0; color:#64748b; font-size:12px; }
+.wallpaperGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.wallpaperOption { display:flex; flex-direction:column; gap:5px; align-items:center; padding:4px; background:#fff; border:2px solid #e2e8f0; border-radius:7px; color:#253049; cursor:pointer; font:11px Arial; }
+.wallpaperOption:hover { border-color:#8abaff; }
+.wallpaperOption[aria-pressed="true"] { border-color:#116dcc; background:#edf6ff; font-weight:bold; }
+.wallpaperPreview { width:100%; height:43px; border-radius:3px; border:1px solid #dce4f1; background-size:cover; background-position:center; }
+.backgroundColorRow { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:13px; }
+#pageColorPicker { width:46px; height:30px; cursor:pointer; }
+#backgroundFit { max-width:55%; padding:5px; border:1px solid #ccd6e4; border-radius:4px; }
+.backgroundUpload { display:flex; flex-direction:column; align-items:center; gap:5px; padding:11px; border:1px dashed #8ab5e5; border-radius:6px; background:#f5faff; color:#116dcc; cursor:pointer; }
+.backgroundUpload span { color:#64748b; font-size:11px; }
+#uploadBackground { width:100%; margin-top:7px; font-size:11px; }
+#backgroundStatus { color:#52637b; margin:10px 0; font-size:12px; overflow-wrap:anywhere; }
+#backgroundStatus:empty { display:none; }
+#removeBackgroundBtn { width:100%; margin-top:12px; padding:8px; border:1px solid #ccd6e4; border-radius:5px; color:#334155; background:#fff; cursor:pointer; }
+#backgroundPanel button:focus-visible, #backgroundBtn:focus-visible { outline:2px solid #18aaff; outline-offset:2px; }
+@media (max-width:600px) {
+    #backgroundBtn { top:18px; right:12px; padding:8px; gap:5px; font-size:12px; }
+    #backgroundBtn svg { width:16px; height:16px; }
+    #backgroundPanel { top:63px; right:12px; max-height:calc(100vh - 76px); }
+}
+
+/* Cover download, below the original panel without moving it. */
+.coverContent { position: relative; }
+.coverDownloadControls { position: absolute; top: calc(100% + 28px); left: 50%; transform: translateX(-50%); width: max-content; max-width: min(340px, 90vw); font-size: 14px; text-align: center; }
+#downloadCoverBtn { font: bold 16px Arial, sans-serif; padding: 13px 24px; color: white; background: #146ed4; border: 1px solid rgba(255,255,255,.45); border-radius: 6px; box-shadow: 0 4px 10px rgba(0,0,0,.18); cursor: pointer; }
+#downloadCoverBtn:hover { background: #105bb0; }
+#downloadCoverBtn:disabled { opacity: .7; cursor: wait; }
+#coverDownloadStatus { background: rgba(0,25,55,.94); color: white; border-radius: 6px; padding: 10px; margin: 8px 0 0; line-height: 1.4; }
+.coverImageActions { display:flex; gap:8px; justify-content:center; align-items:center; margin-top:10px; }
+.coverUploadLabel, #resetCoverBtn { font: 13px Arial,sans-serif; background:rgba(0,25,55,.68); border:1px solid rgba(255,255,255,.6); padding:7px 10px; border-radius:5px; color:white; cursor:pointer; white-space:nowrap; }
+.visuallyHidden { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.coverImageActions:focus-within .coverUploadLabel { outline:2px solid white; }
+@media (max-height: 480px) { .coverDownloadControls { top: calc(100% + 8px); } .coverContent { padding:20px; } }

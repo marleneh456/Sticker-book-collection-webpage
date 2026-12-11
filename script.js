@@ -13,7 +13,8 @@ request.onupgradeneeded = (e) => {
 
 request.onsuccess = (e) => {
     db = e.target.result;
-    loadData(); 
+    loadData();
+    loadSavedCover(); 
 };
 
 const menuToggle = document.getElementById("menu-toggle");
@@ -29,6 +30,7 @@ menuToggle.onclick = () => {
 
 // --- 2. App State ---
 let pages = [[]];
+let pageBackgrounds = [null];
 let zoomLevel = 1.0;
 let currentPage = 0;
 let isFlipping = false;
@@ -231,6 +233,7 @@ function saveData() {
         const tx = db.transaction("bookData", "readwrite");
         const store = tx.objectStore("bookData");
         store.put(JSON.parse(JSON.stringify(pages)), "pages");
+        store.put(pageBackgrounds, "pageBackgrounds");
         store.put(zoomLevel, "zoomLevel");
         store.put(currentPage, "currentPage");
     }, 200);
@@ -247,17 +250,125 @@ function loadData() {
             if (ev.target.result !== undefined) currentPage = ev.target.result;
             store.get("zoomLevel").onsuccess = (evZ) => {
                 if (evZ.target.result) zoomLevel = evZ.target.result;
-                renderPage();
+                store.get("pageBackgrounds").onsuccess = (evBg) => {
+                    const saved = Array.isArray(evBg.target.result) ? evBg.target.result : [];
+                    pageBackgrounds = pages.map((_, i) => saved[i] || null);
+                    currentPage = Math.max(0, Math.min(currentPage, pages.length - 1));
+                    renderPage();
+                };
             };
         };
     };
 }
+
+// --- Page wallpaper controls ---
+const backgroundBtn = document.getElementById("backgroundBtn");
+const backgroundPanel = document.getElementById("backgroundPanel");
+const wallpaperOptions = document.getElementById("wallpaperOptions");
+const pageColorPicker = document.getElementById("pageColorPicker");
+const backgroundFit = document.getElementById("backgroundFit");
+const uploadBackground = document.getElementById("uploadBackground");
+const backgroundStatus = document.getElementById("backgroundStatus");
+const wallpaperPresets = [
+    {id:"white", name:"White", color:"#ffffff"},
+    {id:"pastel", name:"Pastel dots"}, {id:"clouds", name:"Blue clouds"},
+    {id:"stars", name:"Starry night"}, {id:"grid", name:"Grid paper"},
+    {id:"flowers", name:"Pink flowers"}, {id:"botanical", name:"Botanical"},
+    {id:"sunset", name:"Soft sunset"}, {id:"snow", name:"Snowflakes"}
+];
+const wallpaperPath = id => `wallpapers/${id}.png`;
+wallpaperPresets.forEach(preset => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "wallpaperOption";
+    button.dataset.wallpaper = preset.id;
+    const preview = document.createElement("span");
+    preview.className = "wallpaperPreview";
+    if (preset.color) preview.style.backgroundColor = preset.color;
+    else preview.style.backgroundImage = `url("${wallpaperPath(preset.id)}")`;
+    const label = document.createElement("span");
+    label.textContent = preset.name;
+    button.append(preview, label);
+    button.onclick = () => setPageBackground(preset.id === "white" ? null : {type:"preset", id:preset.id, fit:"cover"});
+    wallpaperOptions.appendChild(button);
+});
+function toggleBackgroundPanel(open) {
+    backgroundPanel.hidden = !open;
+    backgroundBtn.setAttribute("aria-expanded", String(open));
+    if (open) renderBackground();
+}
+backgroundBtn.onclick = () => toggleBackgroundPanel(backgroundPanel.hidden);
+document.getElementById("closeBackgroundBtn").onclick = () => { toggleBackgroundPanel(false); backgroundBtn.focus(); };
+document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !backgroundPanel.hidden) { toggleBackgroundPanel(false); backgroundBtn.focus(); }
+});
+document.addEventListener("pointerdown", e => {
+    if (!backgroundPanel.hidden && !backgroundPanel.contains(e.target) && !backgroundBtn.contains(e.target)) toggleBackgroundPanel(false);
+});
+function renderBackground() {
+    const bg = pageBackgrounds[currentPage];
+    const preset = bg?.type === "preset" && wallpaperPresets.find(p => p.id === bg.id);
+    const src = preset && !preset.color ? wallpaperPath(preset.id) : bg?.type === "upload" ? bg.src : null;
+    const fit = bg?.fit || "cover";
+    page.style.backgroundColor = bg?.type === "color" ? bg.color : "#ffffff";
+    page.style.backgroundImage = src ? `url("${src}")` : "none";
+    page.style.backgroundPosition = "center";
+    page.style.backgroundSize = fit === "stretch" ? "100% 100%" : fit === "tile" ? "auto" : fit;
+    page.style.backgroundRepeat = fit === "tile" ? "repeat" : "no-repeat";
+    wallpaperOptions.querySelectorAll("button").forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.wallpaper === (!bg ? "white" : preset ? preset.id : ""))));
+    pageColorPicker.value = bg?.type === "color" ? bg.color : "#ffffff";
+    backgroundFit.value = fit;
+    backgroundFit.disabled = !src;
+    document.getElementById("backgroundPageLabel").textContent = `Customize page ${currentPage + 1} · changes save automatically`;
+    backgroundStatus.textContent = bg?.type === "upload" ? `Current image: ${bg.name}` : "";
+}
+function setPageBackground(bg) {
+    pageBackgrounds[currentPage] = bg;
+    renderBackground();
+    saveData();
+}
+pageColorPicker.oninput = () => setPageBackground({type:"color", color:pageColorPicker.value});
+backgroundFit.onchange = () => {
+    const bg = pageBackgrounds[currentPage];
+    if (bg) setPageBackground({...bg, fit:backgroundFit.value});
+};
+document.getElementById("removeBackgroundBtn").onclick = () => setPageBackground(null);
+async function readUploadedImage(file) {
+    if (!file || (!/^image\/(png|jpeg|webp|gif)$/i.test(file.type) && !(file.type === "" && /\.(png|jpe?g|webp|gif)$/i.test(file.name)))) throw new Error("Choose a PNG, JPG, WEBP or GIF image.");
+    const src = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error("Could not read this file."));
+        reader.onabort = reader.onerror;
+        reader.readAsDataURL(file);
+    });
+    const img = new Image(); img.src = src; await img.decode();
+    return src;
+}
+uploadBackground.onchange = async e => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const targetPage = pages[currentPage];
+    const previousBackground = pageBackgrounds[currentPage];
+    const report = message => { if (pages[currentPage] === targetPage) backgroundStatus.textContent = message; };
+    report("Loading image…");
+    try {
+        const src = await readUploadedImage(file);
+        const index = pages.indexOf(targetPage);
+        if (index < 0 || pageBackgrounds[index] !== previousBackground) return;
+        pageBackgrounds[index] = {type:"upload", src, name:file.name, fit:"cover"};
+        if (index === currentPage) renderBackground();
+        saveData();
+    } catch (error) { report("Could not open that image. Please try another file."); }
+};
 
 // --- 5. Core Rendering ---
 function renderPage() {
     page.innerHTML = "";
     if (!pages[currentPage]) pages[currentPage] = [];
     pageNumber.textContent = `Page ${currentPage + 1} / ${pages.length}`;
+    renderBackground();
 
     pages[currentPage].forEach((item, index) => {
         let div = document.createElement("div");
@@ -508,6 +619,7 @@ zoomOutBtn.onclick = () => {
 
 resetPageBtn.onclick = () => {
     pages[currentPage] = [];
+    pageBackgrounds[currentPage] = null;
     selectedItem = null;
     fontPanel.style.display = "none";
     layerPanel.style.display = "none";
@@ -533,13 +645,19 @@ addTextBtn.onclick = () => {
     renderPage(); saveData();
 };
 
-uploadSticker.onchange = (e) => {
-    let reader = new FileReader();
-    reader.onload = () => { 
-        pages[currentPage].push({ type: "sticker", src: reader.result, x: 150, y: 250, size: 150, rotation: 0 }); 
-        renderPage(); saveData();
-    };
-    if(e.target.files[0]) reader.readAsDataURL(e.target.files[0]);
+document.getElementById("uploadSticker").onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const targetPage = pages[currentPage];
+    try {
+        const src = await readUploadedImage(file);
+        const index = pages.indexOf(targetPage);
+        if (index < 0) return;
+        pages[index].push({type:"sticker", src, x:150, y:250, size:150, rotation:0});
+        if (index === currentPage) renderPage();
+        saveData();
+    } catch (error) { alert("Could not open that sticker image. Please choose a valid image."); }
+    finally { e.target.value = ""; }
 };
 
 // Fix: Complete overhaul of the Download function for Font safety
@@ -560,7 +678,7 @@ downloadPageBtn.onclick = async () => {
     await new Promise(res => setTimeout(res, 500)); 
 
     html2canvas(page, {
-        backgroundColor: "#ffffff",
+        backgroundColor: null,
         scale: 2,
         useCORS: true,
         onclone: (clonedDoc) => {
@@ -595,8 +713,108 @@ rightArrow.onclick = () => {
     setTimeout(() => { currentPage++; renderPage(); page.classList.remove("flipping-next"); isFlipping = false; saveData(); }, 600);
 };
 
-addPageBtn.onclick = () => { pages.push([]); currentPage = pages.length - 1; renderPage(); saveData(); };
-deletePageBtn.onclick = () => { if(pages.length > 1) { pages.splice(currentPage, 1); currentPage = Math.max(0, currentPage - 1); renderPage(); saveData(); }};
+addPageBtn.onclick = () => { pages.push([]); pageBackgrounds.push(null); currentPage = pages.length - 1; renderPage(); saveData(); };
+deletePageBtn.onclick = () => { if(pages.length > 1) { pages.splice(currentPage, 1); pageBackgrounds.splice(currentPage, 1); currentPage = Math.max(0, currentPage - 1); renderPage(); saveData(); }};
+
+// Cover wallpaper and PNG download. The displayed image is also the exported image.
+const downloadCoverBtn = document.getElementById("downloadCoverBtn");
+const coverDownloadStatus = document.getElementById("coverDownloadStatus");
+const coverWallpaperFile = document.getElementById("coverWallpaperFile");
+const resetCoverBtn = document.getElementById("resetCoverBtn");
+const originalCoverURL = "https://img.freepik.com/free-vector/dark-blue-polygonal-mosaic-background_1035-18012.jpg";
+const localCoverURL = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNzAwIiBoZWlnaHQ9IjkwMCIgdmlld0JveD0iMCAwIDE3MDAgOTAwIj48cG9seWdvbiBwb2ludHM9IjAuMCwwLjAgMjQyLjksMC4wIDI0Ni40LDIwOS40IiBmaWxsPSIjMDQxNTQzIiBzdHJva2U9IiMwNDE1NDMiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iMC4wLDAuMCAwLjAsMTgwLjAgMjQ2LjQsMjA5LjQiIGZpbGw9IiMwNTEyNDgiIHN0cm9rZT0iIzA1MTI0OCIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSIyNDIuOSwwLjAgNDg1LjcsMC4wIDI0Ni40LDIwOS40IiBmaWxsPSIjMDQyOTU1IiBzdHJva2U9IiMwNDI5NTUiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iNDg1LjcsMC4wIDI0Ni40LDIwOS40IDU1OS40LDE1OS44IiBmaWxsPSIjMDMzNTVkIiBzdHJva2U9IiMwMzM1NWQiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iNDg1LjcsMC4wIDcyOC42LDAuMCA3NzEuMSwxOTkuNiIgZmlsbD0iIzAzNDg2ZCIgc3Ryb2tlPSIjMDM0ODZkIiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjQ4NS43LDAuMCA1NTkuNCwxNTkuOCA3NzEuMSwxOTkuNiIgZmlsbD0iIzAzNTg4NyIgc3Ryb2tlPSIjMDM1ODg3IiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjcyOC42LDAuMCA5NzEuNCwwLjAgNzcxLjEsMTk5LjYiIGZpbGw9IiMwMjU3NzkiIHN0cm9rZT0iIzAyNTc3OSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSI5NzEuNCwwLjAgNzcxLjEsMTk5LjYgOTk3LjIsMTQyLjYiIGZpbGw9IiMwMjc4YTEiIHN0cm9rZT0iIzAyNzhhMSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSI5NzEuNCwwLjAgMTIxNC4zLDAuMCAxMTM4LjYsMTY4LjkiIGZpbGw9IiMwMTg5YjEiIHN0cm9rZT0iIzAxODliMSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSI5NzEuNCwwLjAgOTk3LjIsMTQyLjYgMTEzOC42LDE2OC45IiBmaWxsPSIjMDI4NGFiIiBzdHJva2U9IiMwMjg0YWIiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iMTIxNC4zLDAuMCAxNDU3LjEsMC4wIDExMzguNiwxNjguOSIgZmlsbD0iIzAxODA5ZiIgc3Ryb2tlPSIjMDE4MDlmIiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjE0NTcuMSwwLjAgMTEzOC42LDE2OC45IDE0OTYuNiwxNTYuMiIgZmlsbD0iIzAxYjVkYyIgc3Ryb2tlPSIjMDFiNWRjIiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjE0NTcuMSwwLjAgMTcwMC4wLDAuMCAxNzAwLjAsMTgwLjAiIGZpbGw9IiMwMGRlZmYiIHN0cm9rZT0iIzAwZGVmZiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSIxNDU3LjEsMC4wIDE0OTYuNiwxNTYuMiAxNzAwLjAsMTgwLjAiIGZpbGw9IiMwMGFjY2QiIHN0cm9rZT0iIzAwYWNjZCIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSIwLjAsMTgwLjAgMjQ2LjQsMjA5LjQgMC4wLDM2MC4wIiBmaWxsPSIjMDQxNTNlIiBzdHJva2U9IiMwNDE1M2UiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iMjQ2LjQsMjA5LjQgMC4wLDM2MC4wIDI0My4xLDM0Mi41IiBmaWxsPSIjMDUyOTVjIiBzdHJva2U9IiMwNTI5NWMiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iMjQ2LjQsMjA5LjQgNTU5LjQsMTU5LjggNTQxLjEsNDAyLjciIGZpbGw9IiMwMzQ1NzEiIHN0cm9rZT0iIzAzNDU3MSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSIyNDYuNCwyMDkuNCAyNDMuMSwzNDIuNSA1NDEuMSw0MDIuNyIgZmlsbD0iIzAzMzM1OSIgc3Ryb2tlPSIjMDMzMzU5IiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjU1OS40LDE1OS44IDc3MS4xLDE5OS42IDU0MS4xLDQwMi43IiBmaWxsPSIjMDI0NTY1IiBzdHJva2U9IiMwMjQ1NjUiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iNzcxLjEsMTk5LjYgNTQxLjEsNDAyLjcgNzEyLjgsNDA3LjkiIGZpbGw9IiMwMzZjOTkiIHN0cm9rZT0iIzAzNmM5OSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSI3NzEuMSwxOTkuNiA5OTcuMiwxNDIuNiA5MDEuNCwzOTAuMCIgZmlsbD0iIzAyNmY5NCIgc3Ryb2tlPSIjMDI2Zjk0IiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9Ijc3MS4xLDE5OS42IDcxMi44LDQwNy45IDkwMS40LDM5MC4wIiBmaWxsPSIjMDI2ZTk1IiBzdHJva2U9IiMwMjZlOTUiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iOTk3LjIsMTQyLjYgMTEzOC42LDE2OC45IDkwMS40LDM5MC4wIiBmaWxsPSIjMDE3ODliIiBzdHJva2U9IiMwMTc4OWIiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iMTEzOC42LDE2OC45IDkwMS40LDM5MC4wIDEyNzQuMywzMjYuNSIgZmlsbD0iIzAxOWRjNSIgc3Ryb2tlPSIjMDE5ZGM1IiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjExMzguNiwxNjguOSAxNDk2LjYsMTU2LjIgMTQ5MC4wLDM2NS43IiBmaWxsPSIjMDBjNGVjIiBzdHJva2U9IiMwMGM0ZWMiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iMTEzOC42LDE2OC45IDEyNzQuMywzMjYuNSAxNDkwLjAsMzY1LjciIGZpbGw9IiMwMDlkYmUiIHN0cm9rZT0iIzAwOWRiZSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSIxNDk2LjYsMTU2LjIgMTcwMC4wLDE4MC4wIDE0OTAuMCwzNjUuNyIgZmlsbD0iIzAwOThiNCIgc3Ryb2tlPSIjMDA5OGI0IiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjE3MDAuMCwxODAuMCAxNDkwLjAsMzY1LjcgMTcwMC4wLDM2MC4wIiBmaWxsPSIjMDBlNGZmIiBzdHJva2U9IiMwMGU0ZmYiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iMC4wLDM2MC4wIDI0My4xLDM0Mi41IDMxNS43LDUxMi4yIiBmaWxsPSIjMDUyZjYyIiBzdHJva2U9IiMwNTJmNjIiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iMC4wLDM2MC4wIDAuMCw1NDAuMCAzMTUuNyw1MTIuMiIgZmlsbD0iIzAzMTgzYSIgc3Ryb2tlPSIjMDMxODNhIiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjI0My4xLDM0Mi41IDU0MS4xLDQwMi43IDMxNS43LDUxMi4yIiBmaWxsPSIjMDMzZjZiIiBzdHJva2U9IiMwMzNmNmIiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iNTQxLjEsNDAyLjcgMzE1LjcsNTEyLjIgNDkyLjEsNTc2LjciIGZpbGw9IiMwMzRkN2IiIHN0cm9rZT0iIzAzNGQ3YiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSI1NDEuMSw0MDIuNyA3MTIuOCw0MDcuOSA3NTAuOCw1MjEuNyIgZmlsbD0iIzAyNWU4NSIgc3Ryb2tlPSIjMDI1ZTg1IiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjU0MS4xLDQwMi43IDQ5Mi4xLDU3Ni43IDc1MC44LDUyMS43IiBmaWxsPSIjMDM2MjhmIiBzdHJva2U9IiMwMzYyOGYiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iNzEyLjgsNDA3LjkgOTAxLjQsMzkwLjAgNzUwLjgsNTIxLjciIGZpbGw9IiMwMjg4YjgiIHN0cm9rZT0iIzAyODhiOCIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSI5MDEuNCwzOTAuMCA3NTAuOCw1MjEuNyA5MDQuNSw1ODIuMiIgZmlsbD0iIzAyN2RhNiIgc3Ryb2tlPSIjMDI3ZGE2IiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjkwMS40LDM5MC4wIDEyNzQuMywzMjYuNSAxMjEwLjEsNTg3LjYiIGZpbGw9IiMwMTkyYjYiIHN0cm9rZT0iIzAxOTJiNiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSI5MDEuNCwzOTAuMCA5MDQuNSw1ODIuMiAxMjEwLjEsNTg3LjYiIGZpbGw9IiMwMTc3OTkiIHN0cm9rZT0iIzAxNzc5OSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSIxMjc0LjMsMzI2LjUgMTQ5MC4wLDM2NS43IDEyMTAuMSw1ODcuNiIgZmlsbD0iIzAwOWViZSIgc3Ryb2tlPSIjMDA5ZWJlIiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjE0OTAuMCwzNjUuNyAxMjEwLjEsNTg3LjYgMTM5OS44LDU3MC4wIiBmaWxsPSIjMDA5YWI4IiBzdHJva2U9IiMwMDlhYjgiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iMTQ5MC4wLDM2NS43IDE3MDAuMCwzNjAuMCAxNzAwLjAsNTQwLjAiIGZpbGw9IiMwMDlhYjgiIHN0cm9rZT0iIzAwOWFiOCIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSIxNDkwLjAsMzY1LjcgMTM5OS44LDU3MC4wIDE3MDAuMCw1NDAuMCIgZmlsbD0iIzAwYTNjMiIgc3Ryb2tlPSIjMDBhM2MyIiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjAuMCw1NDAuMCAzMTUuNyw1MTIuMiAwLjAsNzIwLjAiIGZpbGw9IiMwNTIwNTMiIHN0cm9rZT0iIzA1MjA1MyIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSIzMTUuNyw1MTIuMiAwLjAsNzIwLjAgMjkzLjAsNzYwLjMiIGZpbGw9IiMwNDI1NTEiIHN0cm9rZT0iIzA0MjU1MSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSIzMTUuNyw1MTIuMiA0OTIuMSw1NzYuNyA0MDguNiw3MDcuNyIgZmlsbD0iIzA0NDg3OCIgc3Ryb2tlPSIjMDQ0ODc4IiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjMxNS43LDUxMi4yIDI5My4wLDc2MC4zIDQwOC42LDcwNy43IiBmaWxsPSIjMDQzZjcyIiBzdHJva2U9IiMwNDNmNzIiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iNDkyLjEsNTc2LjcgNzUwLjgsNTIxLjcgNDA4LjYsNzA3LjciIGZpbGw9IiMwMzVjOGIiIHN0cm9rZT0iIzAzNWM4YiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSI3NTAuOCw1MjEuNyA0MDguNiw3MDcuNyA2NTYuOCw3NDQuMiIgZmlsbD0iIzAyNDQ2NSIgc3Ryb2tlPSIjMDI0NDY1IiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9Ijc1MC44LDUyMS43IDkwNC41LDU4Mi4yIDk0OC4yLDc2NC4xIiBmaWxsPSIjMDI4ZGJjIiBzdHJva2U9IiMwMjhkYmMiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iNzUwLjgsNTIxLjcgNjU2LjgsNzQ0LjIgOTQ4LjIsNzY0LjEiIGZpbGw9IiMwMjU3NzciIHN0cm9rZT0iIzAyNTc3NyIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSI5MDQuNSw1ODIuMiAxMjEwLjEsNTg3LjYgOTQ4LjIsNzY0LjEiIGZpbGw9IiMwMjk4YzMiIHN0cm9rZT0iIzAyOThjMyIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSIxMjEwLjEsNTg3LjYgOTQ4LjIsNzY0LjEgMTE5NC4zLDc0Ni4zIiBmaWxsPSIjMDFhN2QyIiBzdHJva2U9IiMwMWE3ZDIiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iMTIxMC4xLDU4Ny42IDEzOTkuOCw1NzAuMCAxNTE2LjAsNjk0LjkiIGZpbGw9IiMwMGMxZTciIHN0cm9rZT0iIzAwYzFlNyIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSIxMjEwLjEsNTg3LjYgMTE5NC4zLDc0Ni4zIDE1MTYuMCw2OTQuOSIgZmlsbD0iIzAwYTJjNSIgc3Ryb2tlPSIjMDBhMmM1IiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjEzOTkuOCw1NzAuMCAxNzAwLjAsNTQwLjAgMTUxNi4wLDY5NC45IiBmaWxsPSIjMDA5OGI0IiBzdHJva2U9IiMwMDk4YjQiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iMTcwMC4wLDU0MC4wIDE1MTYuMCw2OTQuOSAxNzAwLjAsNzIwLjAiIGZpbGw9IiMwMDk4YjUiIHN0cm9rZT0iIzAwOThiNSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSIwLjAsNzIwLjAgMjkzLjAsNzYwLjMgMjQyLjksOTAwLjAiIGZpbGw9IiMwNTFiNGEiIHN0cm9rZT0iIzA1MWI0YSIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSIwLjAsNzIwLjAgMC4wLDkwMC4wIDI0Mi45LDkwMC4wIiBmaWxsPSIjMDQwOTMxIiBzdHJva2U9IiMwNDA5MzEiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iMjkzLjAsNzYwLjMgNDA4LjYsNzA3LjcgMjQyLjksOTAwLjAiIGZpbGw9IiMwNDJiNTciIHN0cm9rZT0iIzA0MmI1NyIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSI0MDguNiw3MDcuNyAyNDIuOSw5MDAuMCA0ODUuNyw5MDAuMCIgZmlsbD0iIzAzMmE1MCIgc3Ryb2tlPSIjMDMyYTUwIiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjQwOC42LDcwNy43IDY1Ni44LDc0NC4yIDcyOC42LDkwMC4wIiBmaWxsPSIjMDI0MTY0IiBzdHJva2U9IiMwMjQxNjQiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iNDA4LjYsNzA3LjcgNDg1LjcsOTAwLjAgNzI4LjYsOTAwLjAiIGZpbGw9IiMwMzNjNjIiIHN0cm9rZT0iIzAzM2M2MiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSI2NTYuOCw3NDQuMiA5NDguMiw3NjQuMSA3MjguNiw5MDAuMCIgZmlsbD0iIzAzNmI5NyIgc3Ryb2tlPSIjMDM2Yjk3IiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9Ijk0OC4yLDc2NC4xIDcyOC42LDkwMC4wIDk3MS40LDkwMC4wIiBmaWxsPSIjMDI2OTkxIiBzdHJva2U9IiMwMjY5OTEiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iOTQ4LjIsNzY0LjEgMTE5NC4zLDc0Ni4zIDEyMTQuMyw5MDAuMCIgZmlsbD0iIzAxODRhOCIgc3Ryb2tlPSIjMDE4NGE4IiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9Ijk0OC4yLDc2NC4xIDk3MS40LDkwMC4wIDEyMTQuMyw5MDAuMCIgZmlsbD0iIzAyN2RhNCIgc3Ryb2tlPSIjMDI3ZGE0IiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjExOTQuMyw3NDYuMyAxNTE2LjAsNjk0LjkgMTIxNC4zLDkwMC4wIiBmaWxsPSIjMDFhN2NkIiBzdHJva2U9IiMwMWE3Y2QiIHN0cm9rZS13aWR0aD0iMSIvPjxwb2x5Z29uIHBvaW50cz0iMTUxNi4wLDY5NC45IDEyMTQuMyw5MDAuMCAxNDU3LjEsOTAwLjAiIGZpbGw9IiMwMGFiZDAiIHN0cm9rZT0iIzAwYWJkMCIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBvbHlnb24gcG9pbnRzPSIxNTE2LjAsNjk0LjkgMTcwMC4wLDcyMC4wIDE3MDAuMCw5MDAuMCIgZmlsbD0iIzAwYjZkOSIgc3Ryb2tlPSIjMDBiNmQ5IiBzdHJva2Utd2lkdGg9IjEiLz48cG9seWdvbiBwb2ludHM9IjE1MTYuMCw2OTQuOSAxNDU3LjEsOTAwLjAgMTcwMC4wLDkwMC4wIiBmaWxsPSIjMDBlMmZmIiBzdHJva2U9IiMwMGUyZmYiIHN0cm9rZS13aWR0aD0iMSIvPjwvc3ZnPg==";
+let defaultCoverURL = localCoverURL;
+let customCoverURL = null;
+let coverRevision = 0;
+function showCoverStatus(message) {
+    coverDownloadStatus.textContent = message;
+    coverDownloadStatus.hidden = !message;
+}
+function renderCover() {
+    coverScreen.style.backgroundImage = `url("${customCoverURL || defaultCoverURL}")`;
+    resetCoverBtn.hidden = !customCoverURL;
+}
+function loadCoverImage(url) {
+    return new Promise((resolve, reject) => {
+        const img = new Image();
+        const timer = setTimeout(() => reject(new Error("Wallpaper load timed out.")), 7000);
+        if (/^https?:/.test(url)) img.crossOrigin = "anonymous";
+        img.onload = () => {clearTimeout(timer); resolve(img);};
+        img.onerror = () => {clearTimeout(timer); reject(new Error("Wallpaper cannot be loaded."));};
+        img.src = url;
+    });
+}
+function loadSavedCover() {
+    const revision = coverRevision;
+    const req = db.transaction("bookData", "readonly").objectStore("bookData").get("customCoverURL");
+    req.onsuccess = () => {
+        if (coverRevision === revision) {customCoverURL = req.result || null; renderCover();}
+    };
+}
+function persistCover() {
+    if (!db) {showCoverStatus("Cover applied, but browser storage is unavailable."); return;}
+    const tx = db.transaction("bookData", "readwrite");
+    tx.objectStore("bookData").put(customCoverURL, "customCoverURL");
+    tx.onabort = () => showCoverStatus("Cover applied, but could not be saved to browser storage.");
+}
+renderCover();
+// Only switch to the original external image if it is canvas-safe.
+loadCoverImage(originalCoverURL).then(img => {
+    const test = document.createElement("canvas"); test.width = test.height = 1;
+    const ctx = test.getContext("2d"); ctx.drawImage(img,0,0,1,1); test.toDataURL();
+    defaultCoverURL = originalCoverURL; if (!customCoverURL) renderCover();
+}).catch(() => {});
+async function exportCoverPNG(img) {
+    const bounds = coverScreen.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) throw new Error("Open the cover before downloading.");
+    const panel = coverScreen.querySelector(".coverContent");
+    const heading = panel.querySelector("h1");
+    const rect = panel.getBoundingClientRect();
+    const panelStyle = getComputedStyle(panel), headingStyle = getComputedStyle(heading);
+    const width = bounds.width, height = bounds.height;
+    const scale = Math.min(2, 8192 / Math.max(width, height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(width * scale); canvas.height = Math.round(height * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.scale(canvas.width / width, canvas.height / height);
+    ctx.fillStyle = getComputedStyle(coverScreen).backgroundColor;
+    ctx.fillRect(0, 0, width, height);
+    const fit = Math.max(width / img.naturalWidth, height / img.naturalHeight);
+    const iw = img.naturalWidth * fit, ih = img.naturalHeight * fit;
+    ctx.drawImage(img, (width - iw) / 2, (height - ih) / 2, iw, ih);
+    const x = rect.left - bounds.left, y = rect.top - bounds.top;
+    ctx.fillStyle = panelStyle.backgroundColor;
+    ctx.beginPath(); ctx.roundRect(x, y, rect.width, rect.height, parseFloat(panelStyle.borderTopLeftRadius) || 0); ctx.fill();
+    ctx.font = `${headingStyle.fontWeight} ${headingStyle.fontSize} ${headingStyle.fontFamily}`;
+    ctx.fillStyle = headingStyle.color; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(heading.textContent.trim(), x + rect.width / 2, y + rect.height / 2);
+    const blob = await new Promise((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error("PNG creation failed.")), "image/png"));
+    const url = URL.createObjectURL(blob), link = document.createElement("a");
+    link.href = url; link.download = "Sticker-Book-Cover.png";
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+async function downloadStickerCover() {
+    if (downloadCoverBtn.disabled) return;
+    downloadCoverBtn.disabled = true; downloadCoverBtn.textContent = "Preparing Cover…";
+    showCoverStatus("");
+    try { await exportCoverPNG(await loadCoverImage(customCoverURL || defaultCoverURL)); }
+    catch (error) { console.warn(error); showCoverStatus("Could not download this cover. Please try again or upload a new image."); }
+    finally { downloadCoverBtn.disabled = false; downloadCoverBtn.textContent = "Download Cover"; }
+}
+downloadCoverBtn.addEventListener("click", downloadStickerCover);
+coverWallpaperFile.addEventListener("change", async () => {
+    const file = coverWallpaperFile.files[0]; if (!file) return;
+    const revision = ++coverRevision;
+    showCoverStatus("Loading image…");
+    try {
+        const src = await readUploadedImage(file);
+        if (revision !== coverRevision) return;
+        customCoverURL = src; renderCover(); showCoverStatus(""); persistCover();
+    } catch (error) { if (revision === coverRevision) showCoverStatus("Could not open that image. Choose a valid PNG, JPG, WEBP or GIF."); }
+    finally { coverWallpaperFile.value = ""; }
+});
+resetCoverBtn.addEventListener("click", () => { ++coverRevision; customCoverURL = null; renderCover(); showCoverStatus(""); persistCover(); });
 
 openBookBtn.onclick = () => { 
     coverScreen.style.opacity = "0"; 
@@ -604,6 +822,7 @@ openBookBtn.onclick = () => {
 };
 
 backBtn.onclick = () => { 
+    toggleBackgroundPanel(false);
     bookContainer.style.display = "none"; coverScreen.style.display = "flex"; 
     setTimeout(() => { coverScreen.style.opacity = "1"; }, 50); 
 };
