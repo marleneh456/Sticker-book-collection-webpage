@@ -1,0 +1,29 @@
+STICKER BOOK — ANIMATED GIF PAGE DOWNLOAD
+
+1. Open the book, click Background, and upload a GIF wallpaper.
+2. Select the desired image fit, then close the background menu.
+3. Click Download Page and choose Download GIF. The complete page is
+   exported, including the animated wallpaper, stickers and text.
+4. Download PNG still saves a high-resolution still image.
+
+The GIF exporter is bundled locally in gif-export.js. No additional
+animation service, CDN, API key, or server is required. All GIF frames,
+frame delays and loop settings are retained. GIF export uses adaptive
+256-color palettes and a maximum long edge of 1280 pixels; very long
+animations are resized further to keep memory use manageable. A progress
+dialog allows cancellation. Only GIF wallpapers enable the GIF option.
+The PNG option still uses the original html2canvas library. GIF overlays
+use that library when available, with a local canvas rendering fallback
+if it cannot load; complex text effects may look slightly different.
+
+GITHUB PAGES
+Replace the project files in the existing repository (not its .git folder).
+Include gif-export.js, script.js, index.html and style.css. All file paths
+are relative and the existing IndexedDB storage schema is unchanged.
+After deployment, reload the same GitHub Pages URL using Ctrl+F5.
+
+TESTING
+Isolated Chromium: GIF wallpaper upload, menu selection, complete file
+download, repeated frame timing, overlay pixels, finite/infinite loops,
+transparency/disposal, four image fit modes and complex LZW data passed.
+Live GitHub Pages and external html2canvas network testing unavailable.

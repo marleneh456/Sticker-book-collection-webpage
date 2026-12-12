@@ -660,46 +660,127 @@ document.getElementById("uploadSticker").onchange = async (e) => {
     finally { e.target.value = ""; }
 };
 
-// Fix: Complete overhaul of the Download function for Font safety
-downloadPageBtn.onclick = async () => {
-    document.querySelectorAll(".item").forEach(i => i.classList.remove("selected"));
-    selectedItem = null;
-    fontPanel.style.display = "none";
-    layerPanel.style.display = "none";
-
-    const currentZoom = zoomLevel;
-    zoomLevel = 1.0;
-    
-    // Explicitly remove transform for a clean CSS capture, rather than applying scale(1)
-    page.style.transform = "none"; 
-
-    await document.fonts.ready;
-    // Increase timeout slightly to allow the DOM reflow to fully settle
-    await new Promise(res => setTimeout(res, 500)); 
-
-    html2canvas(page, {
-        backgroundColor: null,
-        scale: 2,
-        useCORS: true,
-        onclone: (clonedDoc) => {
-            // Fix: Inject the font link directly into the cloned document used by html2canvas
-            // This forces GitHub Pages to respect the external stylesheet during capture
-            const fontLink = clonedDoc.createElement('link');
-            fontLink.rel = 'stylesheet';
-            fontLink.href = 'https://fonts.googleapis.com/css2?family=Aldrich&family=Anybody:ital,wght@0,100..900;1,100..900&family=Big+Shoulders+Inline:opsz,wght@10..72,100..900&family=Changa+One:ital@0;1&family=Charm:wght@400;700&family=Charmonman:wght@400;700&family=Cookie&family=Doto:wght@100..900&family=Estonia&family=Gemunu+Libre:wght@200..800&family=Gowun+Dodum&family=Grape+Nuts&family=Hepta+Slab:wght@1..900&family=Lexend:wght@100..900&family=Lobster&family=Nanum+Gothic+Coding&family=Nova+Round&family=Oleo+Script+Swash+Caps:wght@400;700&family=Orbitron:wght@400..900&family=Playwrite+US+Modern:wght@100..400&family=Poiret+One&family=Press+Start+2P&family=Qwitcher+Grypen:wght@400;700&family=Rethink+Sans:ital,wght@0,400..800;1,400..800&family=Roboto:ital,wght@0,100..900;1,100..900&family=Send+Flowers&family=Sofia&family=Tourney:ital,wght@0,100..900;1,100..900&family=Train+One&family=Updock&family=Wallpoet&family=Zen+Dots&display=swap';
-            clonedDoc.head.appendChild(fontLink);
+// Page export: original full-resolution PNG, or all frames of an animated GIF.
+const pageDownloadMenu = document.getElementById('pageDownloadMenu');
+const pageDownloadGIF = document.getElementById('downloadPageGIF');
+const pageExportDialog = document.getElementById('pageExportDialog');
+const pageExportStatus = document.getElementById('pageExportStatus');
+const pageExportProgress = document.getElementById('pageExportProgress');
+const cancelPageExport = document.getElementById('cancelPageExport');
+let activePageExport = null;
+function isGifBackground(bg) {
+    return bg?.type === 'upload' && (/^data:image\/gif[;,]/i.test(bg.src) || /\.gif$/i.test(bg.name || ''));
+}
+function toggleDownloadMenu(open) {
+    if (open) {
+        const gif = isGifBackground(pageBackgrounds[currentPage]);
+        const supported = window.StickerGifExport?.supported();
+        pageDownloadGIF.disabled = !gif || !supported;
+        document.getElementById('pageDownloadHint').textContent = !gif ? 'Choose a GIF wallpaper to enable animated export.' : !supported ? 'The GIF exporter could not load. Refresh the webpage.' : 'GIF keeps the wallpaper animation and original frame timing.';
+    }
+    pageDownloadMenu.hidden = !open;
+    downloadPageBtn.setAttribute('aria-expanded', String(open));
+}
+downloadPageBtn.onclick = () => toggleDownloadMenu(pageDownloadMenu.hidden);
+document.addEventListener('click', e => {
+    if (!e.target.closest('.pageDownloadWrap')) toggleDownloadMenu(false);
+});
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !pageDownloadMenu.hidden) { toggleDownloadMenu(false); downloadPageBtn.focus(); }
+});
+function savePageBlob(blob, name) {
+    const link = document.createElement('a'), url = URL.createObjectURL(blob);
+    link.href = url; link.download = name; document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+// Draw a local transparent layer once, using the actual editor dimensions and item order.
+// This fallback is independent of html2canvas and is used if the existing CDN is unavailable.
+async function localStickerOverlay(width,height) {
+    const canvas = document.createElement('canvas'); canvas.width=width; canvas.height=height;
+    const ctx=canvas.getContext('2d');
+    for (const el of page.querySelectorAll('.item')) {
+        const img=el.querySelector('img'), span=el.querySelector('.textContent');
+        const st=getComputedStyle(el), w=el.offsetWidth,h=el.offsetHeight;
+        const matrix=new DOMMatrix(st.transform === 'none' ? undefined : st.transform);
+        ctx.save(); ctx.translate(el.offsetLeft+w/2,el.offsetTop+h/2);ctx.transform(matrix.a,matrix.b,matrix.c,matrix.d,matrix.e,matrix.f);ctx.translate(-w/2,-h/2);
+        if(img){await img.decode();ctx.drawImage(img,img.offsetLeft,img.offsetTop,img.offsetWidth,img.offsetHeight);}
+        else if(span){
+            const ss=getComputedStyle(span);ctx.font=`${ss.fontStyle} ${ss.fontWeight} ${ss.fontSize} ${ss.fontFamily}`;
+            ctx.fillStyle=ss.color;ctx.textBaseline='alphabetic';
+            const text=span.textContent.replace(/\s+/g,' '), metrics=ctx.measureText(text);
+            const y=(h-(metrics.fontBoundingBoxAscent+metrics.fontBoundingBoxDescent))/2+metrics.fontBoundingBoxAscent;
+            const shadows=st.textShadow==='none'?[]:st.textShadow.match(/(?:rgba?\([^)]*\)|#[0-9a-f]+|[a-z]+)\s+-?[\d.]+px\s+-?[\d.]+px(?:\s+[\d.]+px)?/gi)||[];
+            for(const shadow of shadows.reverse()){
+                const parts=shadow.match(/-?[\d.]+px/g)||[];const color=shadow.slice(0,shadow.indexOf(parts[0])).trim();
+                ctx.shadowColor=color;ctx.shadowOffsetX=parseFloat(parts[0]);ctx.shadowOffsetY=parseFloat(parts[1]);ctx.shadowBlur=parseFloat(parts[2])||0;ctx.fillText(text,0,y);
+            }
+            ctx.shadowColor='transparent';ctx.shadowOffsetX=ctx.shadowOffsetY=ctx.shadowBlur=0;
+            const stroke=parseFloat(st.webkitTextStrokeWidth)||0;if(stroke){ctx.lineWidth=stroke;ctx.strokeStyle=st.webkitTextStrokeColor;ctx.strokeText(text,0,y);}
+            ctx.fillText(text,0,y);
         }
-    }).then(canvas => {
-        let link = document.createElement("a");
-        link.download = `Sticker-Page-${currentPage + 1}.png`;
-        link.href = canvas.toDataURL("image/png");
-        link.click();
-
-        // Restore everything back to normal
-        zoomLevel = currentZoom;
-        updateZoom();
-    });
-};
+        ctx.restore();
+    }
+    return canvas;
+}
+async function capturePage(transparent, scale) {
+    if (typeof html2canvas !== 'function') {
+        if(transparent) return localStickerOverlay(page.clientWidth,page.clientHeight);
+        throw new Error('The PNG download library could not load. Reconnect to the internet and reload the webpage.');
+    }
+    try {
+        return await html2canvas(page, {
+            backgroundColor:null, scale, useCORS:true, logging:false,
+            onclone(doc) {
+                const clone=doc.getElementById('page');clone.style.transform='none';clone.style.transition='none';clone.style.boxShadow='none';
+                if(transparent){clone.style.background='transparent';}
+                clone.querySelectorAll('.deleteBtn,.resizeHandle,.rotateHandle,.rotateLabel').forEach(el=>el.remove());
+            }
+        });
+    } catch(error) {
+        if(transparent) return localStickerOverlay(page.clientWidth,page.clientHeight);
+        throw error;
+    }
+}
+function closePageExport() { if(pageExportDialog.open)pageExportDialog.close(); }
+async function exportPage(format) {
+    if(activePageExport || isFlipping) return;
+    const bg=pageBackgrounds[currentPage], number=currentPage+1;
+    if(format==='gif' && !isGifBackground(bg))return;
+    toggleDownloadMenu(false);
+    document.querySelectorAll('.item').forEach(i=>i.classList.remove('selected'));
+    selectedItem=null;fontPanel.style.display='none';layerPanel.style.display='none';
+    const controller=new AbortController();activePageExport=controller;
+    const oldTransform=page.style.transform,oldTransition=page.style.transition;
+    page.style.transition='none';page.style.transform='none';
+    downloadPageBtn.disabled=true;pageExportProgress.hidden=false;pageExportProgress.removeAttribute('value');
+    cancelPageExport.textContent='Cancel';pageExportStatus.textContent='Preparing page…';pageExportDialog.showModal();
+    try {
+        await document.fonts.ready;
+        if(controller.signal.aborted)throw new DOMException('Cancelled','AbortError');
+        let blob;
+        if(format==='gif') {
+            const width=page.clientWidth,height=page.clientHeight;
+            if(!width||!height)throw new Error('Open a stickerbook page before exporting.');
+            const overlay=await capturePage(true,1);
+            blob=await StickerGifExport.render({src:bg.src,fit:bg.fit||'cover',width,height,overlay,signal:controller.signal,
+                progress(done,total,w,h){pageExportProgress.max=total;pageExportProgress.value=done;pageExportStatus.textContent=`Rendering GIF frame ${done} of ${total} · ${w} × ${h} pixels`;}});
+        } else {
+            const canvas=await capturePage(false,2);
+            blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('PNG creation failed.')),'image/png'));
+        }
+        if(controller.signal.aborted)throw new DOMException('Cancelled','AbortError');
+        savePageBlob(blob,`Sticker-Page-${number}.${format}`);closePageExport();
+    } catch(error) {
+        if(error.name==='AbortError'){closePageExport();}
+        else{console.warn(error);pageExportStatus.textContent=error.message||'Could not download this page. Please try again.';pageExportProgress.hidden=true;cancelPageExport.textContent='Close';}
+    } finally {
+        page.style.transform=oldTransform;page.style.transition=oldTransition;activePageExport=null;downloadPageBtn.disabled=false;
+    }
+}
+cancelPageExport.onclick=()=>{if(activePageExport){activePageExport.abort();pageExportStatus.textContent='Cancelling…';}else closePageExport();};
+pageExportDialog.addEventListener('cancel',e=>{if(activePageExport){e.preventDefault();activePageExport.abort();pageExportStatus.textContent='Cancelling…';}});
+document.getElementById('downloadPagePNG').onclick=()=>exportPage('png');
+pageDownloadGIF.onclick=()=>exportPage('gif');
 
 leftArrow.onclick = () => {
     if(isFlipping || currentPage <= 0) return;
