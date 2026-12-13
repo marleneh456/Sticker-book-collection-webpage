@@ -668,15 +668,82 @@ const pageExportStatus = document.getElementById('pageExportStatus');
 const pageExportProgress = document.getElementById('pageExportProgress');
 const cancelPageExport = document.getElementById('cancelPageExport');
 let activePageExport = null;
+function isGifSource(src) {
+    return window.StickerGifExport?.isGifSource?.(src) || (/^data:image\/gif[;,]/i.test(src || '') || /\.gif(?:$|[?#])/i.test(src || ''));
+}
 function isGifBackground(bg) {
-    return bg?.type === 'upload' && (/^data:image\/gif[;,]/i.test(bg.src) || /\.gif$/i.test(bg.name || ''));
+    return !!bg?.src && isGifSource(bg.src);
+}
+function hasGifStickerOnPage() {
+    return [...page.querySelectorAll('.item img')].some(img => isGifSource(img.currentSrc || img.src));
+}
+function hasGifContentOnPage() {
+    return isGifBackground(pageBackgrounds[currentPage]) || hasGifStickerOnPage();
+}
+function exportBackgroundConfig() {
+    const bg = pageBackgrounds[currentPage];
+    const fit = bg?.fit || 'cover';
+    if (!bg) return { type:'color', color:'#ffffff' };
+    if (bg.type === 'color') return { type:'color', color:bg.color || '#ffffff' };
+    if (bg.type === 'preset') {
+        const preset = wallpaperPresets.find(p => p.id === bg.id);
+        if (preset?.color) return { type:'color', color:preset.color };
+        return { type:'image', src: wallpaperPath(bg.id), fit, color:'#ffffff' };
+    }
+    if (bg.type === 'upload') {
+        return { type: isGifSource(bg.src) ? 'gif' : 'image', src:bg.src, fit, color:'#ffffff' };
+    }
+    return { type:'color', color:'#ffffff' };
+}
+function collectGifExportItems() {
+    const items = [];
+    for (const el of page.querySelectorAll('.item')) {
+        const st = getComputedStyle(el);
+        const w = el.offsetWidth, h = el.offsetHeight;
+        const matrix = new DOMMatrix(st.transform === 'none' ? undefined : st.transform);
+        const base = {
+            left: el.offsetLeft,
+            top: el.offsetTop,
+            width: w,
+            height: h,
+            matrix: { a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d, e: matrix.e, f: matrix.f }
+        };
+        const img = el.querySelector('img');
+        const span = el.querySelector('.textContent');
+        if (img) {
+            const src = img.currentSrc || img.src;
+            items.push({
+                type: isGifSource(src) ? 'gif' : 'image',
+                src,
+                innerLeft: img.offsetLeft,
+                innerTop: img.offsetTop,
+                innerWidth: img.offsetWidth,
+                innerHeight: img.offsetHeight,
+                ...base
+            });
+        } else if (span) {
+            const ss = getComputedStyle(span);
+            items.push({
+                type: 'text',
+                text: span.textContent || '',
+                font: `${ss.fontStyle} ${ss.fontWeight} ${ss.fontSize} ${ss.fontFamily}`,
+                fontSize: parseFloat(ss.fontSize) || 16,
+                color: ss.color,
+                textShadow: st.textShadow !== 'none' ? st.textShadow : ss.textShadow,
+                strokeWidth: parseFloat(st.webkitTextStrokeWidth || ss.webkitTextStrokeWidth) || 0,
+                strokeColor: st.webkitTextStrokeColor || ss.webkitTextStrokeColor || '#000000',
+                ...base
+            });
+        }
+    }
+    return items;
 }
 function toggleDownloadMenu(open) {
     if (open) {
-        const gif = isGifBackground(pageBackgrounds[currentPage]);
+        const gif = hasGifContentOnPage();
         const supported = window.StickerGifExport?.supported();
         pageDownloadGIF.disabled = !gif || !supported;
-        document.getElementById('pageDownloadHint').textContent = !gif ? 'Choose a GIF wallpaper to enable animated export.' : !supported ? 'The GIF exporter could not load. Refresh the webpage.' : 'GIF keeps the wallpaper animation and original frame timing.';
+        document.getElementById('pageDownloadHint').textContent = !gif ? 'Add a GIF wallpaper or GIF sticker to enable animated export.' : !supported ? 'The GIF exporter could not load. Refresh the webpage.' : 'GIF keeps animated wallpapers and GIF stickers moving in the downloaded page.';
     }
     pageDownloadMenu.hidden = !open;
     downloadPageBtn.setAttribute('aria-expanded', String(open));
@@ -745,7 +812,7 @@ function closePageExport() { if(pageExportDialog.open)pageExportDialog.close(); 
 async function exportPage(format) {
     if(activePageExport || isFlipping) return;
     const bg=pageBackgrounds[currentPage], number=currentPage+1;
-    if(format==='gif' && !isGifBackground(bg))return;
+    if(format==='gif' && !hasGifContentOnPage())return;
     toggleDownloadMenu(false);
     document.querySelectorAll('.item').forEach(i=>i.classList.remove('selected'));
     selectedItem=null;fontPanel.style.display='none';layerPanel.style.display='none';
@@ -761,8 +828,9 @@ async function exportPage(format) {
         if(format==='gif') {
             const width=page.clientWidth,height=page.clientHeight;
             if(!width||!height)throw new Error('Open a stickerbook page before exporting.');
-            const overlay=await capturePage(true,1);
-            blob=await StickerGifExport.render({src:bg.src,fit:bg.fit||'cover',width,height,overlay,signal:controller.signal,
+            const items = collectGifExportItems();
+            const background = exportBackgroundConfig();
+            blob=await StickerGifExport.renderComposite({width,height,background,items,signal:controller.signal,
                 progress(done,total,w,h){pageExportProgress.max=total;pageExportProgress.value=done;pageExportStatus.textContent=`Rendering GIF frame ${done} of ${total} · ${w} × ${h} pixels`;}});
         } else {
             const canvas=await capturePage(false,2);
