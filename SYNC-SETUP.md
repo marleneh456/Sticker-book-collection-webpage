@@ -21,3 +21,14 @@ All sticker pages, text, fonts, effects, positions, rotations, uploaded images/G
 
 ## Verification
 JavaScript syntax checks and isolated Chromium sessions with simulated GitHub and browser storage passed two-way transfer, separate data paths and simultaneous-edit conflict resolution. Live GitHub authentication, real IndexedDB/localStorage persistence across browser restarts, and physical iPhone Safari have not been verified. Your deployment and private repository have not been changed by this ZIP.
+
+## Existing Sticker Book: mobile page fit update
+Before updating, download a local backup from the laptop (the device that shows the complete book). Update the PUBLIC Sticker Book repository, not the private data repository. Reload the updated site on both devices before using sync.
+
+1. On the laptop, use your original browser window size, open the book, open its top menu, then click **Use Laptop Page Size** and confirm. This adds optional shared page dimensions to the existing snapshot. No sticker position, size, or image data is rewritten by this action.
+2. In Device Sync, reconnect using the same private repository and existing valid token if needed. Click Sync Now and check the status. If there is a conflict, back up both devices before choosing the complete version; do not overwrite newer work on either device.
+3. On the iPhone reload the updated website, reconnect and click Sync Now. Open the book menu and click **Fit Page**. Close the menu to see the full page. Zoom + to edit smaller stickers, then swipe a blank area to scroll the zoomed page. Fit Page resets the view; orientation changes refit automatically. The displayed zoom percentage is now relative to the fitted page.
+
+Legacy snapshots without page dimensions remain readable. Before setting the laptop dimensions, small screens use a 1280 × 720 reference plus the saved content bounds; this is an estimate, not a reconstruction of the original desktop dimensions. The shared laptop dimensions become the common reference once synced. Existing off-page objects are included in the fitted view based on their size and rotation. A smaller phone cannot show a full desktop-size page at the original physical size, so zoom in for details. View zoom and scroll remain local. Older website versions do not understand shared dimensions; update both devices before syncing. The update does not repair an image that was absent from the synchronized data.
+
+Layout verification for this update: isolated Chromium desktop and iPhone-sized viewport tests with simulated IndexedDB, shared snapshot application, fit, scrolling, orientation and unchanged saved positions passed. Direct browser navigation was blocked; live GitHub Pages, actual iPhone Safari, and full PNG/GIF exports were not verified for this revision.

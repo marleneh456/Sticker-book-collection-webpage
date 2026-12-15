@@ -22,10 +22,11 @@
     }
     function sizeSlides() {
         if (!active) return;
-        const factor = Math.min(stage.clientWidth / referenceWidth, stage.clientHeight / referenceHeight);
         stage.querySelectorAll('.presentationSlide').forEach(slide => {
-            slide.style.width = `${referenceWidth * factor}px`;
-            slide.style.height = `${referenceHeight * factor}px`;
+            const width=Number(slide.dataset.width),height=Number(slide.dataset.height);
+            const factor = Math.min(stage.clientWidth / width, stage.clientHeight / height);
+            slide.style.width = `${width * factor}px`;
+            slide.style.height = `${height * factor}px`;
             slide.firstElementChild.style.transform = `scale(${factor})`;
         });
     }
@@ -34,8 +35,11 @@
         slide.className = 'presentationSlide';
         const canvas = document.createElement('div');
         canvas.className = 'presentationCanvas';
-        canvas.style.width = `${referenceWidth}px`;
-        canvas.style.height = `${referenceHeight}px`;
+        const g = data.cover ? {width:referenceWidth,height:referenceHeight,left:0,top:0} : pageGeometry(data.items);
+        const width=g.width-g.left,height=g.height-g.top;
+        slide.dataset.width=width;slide.dataset.height=height;
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
         slide.append(canvas);
         if (data.cover) {
             canvas.classList.add('presentationCoverCanvas');
@@ -54,7 +58,7 @@
             canvas.style.backgroundRepeat = fit === 'tile' ? 'repeat' : 'no-repeat';
             for (const item of data.items) {
                 const el = document.createElement('div'); el.className = 'presentationObject';
-                el.style.left = `${item.x}px`; el.style.top = `${item.y}px`;
+                el.style.left = `${item.x-g.left}px`; el.style.top = `${item.y-g.top}px`;
                 el.style.transform = `rotate(${item.rotation || 0}deg)`;
                 if (item.type === 'sticker') {
                     el.style.width = `${item.size}px`;
@@ -130,8 +134,9 @@
         if (active) return;
         returnFocus = event.currentTarget;
         // Measure the editor at 100% (not the zoomed page bounding box).
-        referenceWidth = page.clientWidth || document.documentElement.clientWidth;
-        referenceHeight = page.clientHeight || document.documentElement.clientHeight;
+        const base = getBasePageSize();
+        referenceWidth = base.width;
+        referenceHeight = base.height;
         const panel = coverScreen.querySelector('.coverContent');
         if (panel.offsetWidth && panel.offsetHeight) coverPanelSize = {width:panel.offsetWidth,height:panel.offsetHeight};
         slides = [{cover:true,src:customCoverURL || defaultCoverURL,title:panel.querySelector('h1').textContent.trim()},

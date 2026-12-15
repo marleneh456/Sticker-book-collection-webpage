@@ -746,3 +746,29 @@ html, body{
 #pageExportStatus { line-height:1.45; }
 #pageExportProgress { display:block; width:100%; margin:14px 0; accent-color:#146ed4; }
 #cancelPageExport { color:#146ed4; border:1px solid #ccd6e4; border-radius:5px; padding:8px 16px; background:white; font:14px Arial,sans-serif; cursor:pointer; }
+
+/* Shared logical page geometry: fit the same saved coordinates on every device. */
+#bookContainer { height:100vh; height:100dvh; }
+#pageWrapper { inset:0; display:block; overflow:auto; perspective:none; overscroll-behavior:contain; touch-action:pan-x pan-y; }
+#pageStage { position:relative; overflow:hidden; min-width:100%; min-height:100%; }
+#page { transform-origin:top left; transform:scale(var(--page-scale,1)); transition:none; }
+#page.flipping-next { transform:scale(var(--page-scale,1)) rotateY(-180deg); transition:transform .6s ease-in-out,opacity .6s; transform-origin:left center; }
+#page.flipping-prev { transform:scale(var(--page-scale,1)) rotateY(180deg); transition:transform .6s ease-in-out,opacity .6s; transform-origin:right center; }
+#fitPageBtn,#sharePageSizeBtn { width:auto; min-width:100px; padding:0 10px; white-space:nowrap; }
+@media (max-width:1000px) {
+  #pageWrapper { top:76px; bottom:115px; width:100%; height:auto; }
+  .uploadArea { bottom: max(12px,env(safe-area-inset-bottom)); }
+  #uploadSticker { max-width:90vw; font-size:13px; }
+  #downloadPageBtn { font-size:12px; }
+  #sharePageSizeBtn { display:none; }
+  #fitPageBtn { min-height:30px; font-size:12px; }
+  #topBarContent { background:rgba(255,255,255,.94); border-radius:8px; margin-left:5px; margin-right:5px; }
+  #backgroundBtn { top:12px; }
+}
+
+@media (max-width:1000px) and (orientation:landscape) and (max-height:500px) {
+  #pageWrapper { top:64px; bottom:66px; }
+  .uploadArea { display:flex; gap:8px; justify-content:center; align-items:center; }
+  .uploadArea > br { display:none; }
+  #uploadSticker { max-width:46vw; }
+}

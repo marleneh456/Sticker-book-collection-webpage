@@ -35,7 +35,43 @@ menuToggle.onclick = () => {
 // --- 2. App State ---
 let pages = [[]];
 let pageBackgrounds = [null];
-let zoomLevel = 1.0;
+let zoomLevel = 1.0; // relative to Fit Page, not raw CSS scale
+let sharedPageSize = null;
+let viewScale = 1;
+const imageRatios = new Map();
+const loadingRatios = new Set();
+const measureContext = document.createElement('canvas').getContext('2d');
+function validPageSize(v) { return v && Number.isInteger(v.width) && Number.isInteger(v.height) && v.width >= 100 && v.height >= 100 && v.width <= 16384 && v.height <= 16384; }
+function getBasePageSize() {
+    if (sharedPageSize) return sharedPageSize;
+    const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
+    return w <= 1000 ? {width:1280,height:720} : {width:w,height:h};
+}
+function pageGeometry(items = pages[currentPage] || []) {
+    const base = getBasePageSize();
+    let right = base.width, bottom = base.height, left = 0, top = 0;
+    for (const item of items) {
+        let w = item.size, h = item.size;
+        if (item.type === 'sticker') h *= imageRatios.get(item.src) || 1;
+        else { measureContext.font = `${item.size}px ${item.font || 'Arial'}`; const lines = String(item.text || "").split(/\r?\n/); w = Math.max(1,...lines.map(line=>measureContext.measureText(line).width)); h = item.size * 1.25 * lines.length; }
+        const a = (item.rotation || 0)*Math.PI/180;
+        const bw = Math.abs(w*Math.cos(a))+Math.abs(h*Math.sin(a)), bh = Math.abs(w*Math.sin(a))+Math.abs(h*Math.cos(a));
+        const cx = item.x+w/2, cy = item.y+h/2;
+        right = Math.max(right, cx+bw/2); bottom = Math.max(bottom, cy+bh/2);
+        left = Math.min(left, cx-bw/2); top = Math.min(top, cy-bh/2);
+    }
+    return {width:Math.ceil(right),height:Math.ceil(bottom),left:Math.floor(left),top:Math.floor(top)};
+}
+function prepareImageRatios() {
+    for (const items of pages) for (const item of items) {
+        if (item.type !== 'sticker' || imageRatios.has(item.src) || loadingRatios.has(item.src)) continue;
+        const src = item.src; loadingRatios.add(src);
+        const img = new Image();
+        img.onload = () => { loadingRatios.delete(src); if(img.naturalWidth) imageRatios.set(src,img.naturalHeight/img.naturalWidth); if(!activePageExport && !pageGesture) updateZoom(); };
+        img.onerror = () => {loadingRatios.delete(src);}; img.src = src;
+    }
+}
+let pageGesture = false;
 let currentPage = 0;
 let isFlipping = false;
 let selectedItem = null;
@@ -43,6 +79,8 @@ let saveTimeout = null;
 
 // --- 3. DOM Elements ---
 const page = document.getElementById("page");
+const pageWrapper = document.getElementById("pageWrapper");
+const pageStage = document.getElementById("pageStage");
 const pageNumber = document.getElementById("pageNumber");
 const zoomLabel = document.getElementById("zoomLabel");
 const fontPanel = document.getElementById("fontPanel");
@@ -238,7 +276,8 @@ function saveData() {
         const store = tx.objectStore("bookData");
         store.put(JSON.parse(JSON.stringify(pages)), "pages");
         store.put(pageBackgrounds, "pageBackgrounds");
-        store.put(zoomLevel, "zoomLevel");
+        store.put(zoomLevel, "fitZoomLevel");
+        store.put(sharedPageSize, "sharedPageSize");
         store.put(currentPage, "currentPage");
     }, 200);
 }
@@ -253,13 +292,13 @@ function loadData() {
         if (e.target.result && e.target.result.length > 0) pages = e.target.result;
         store.get("currentPage").onsuccess = (ev) => {
             if (ev.target.result !== undefined) currentPage = ev.target.result;
-            store.get("zoomLevel").onsuccess = (evZ) => {
-                if (evZ.target.result) zoomLevel = evZ.target.result;
+            store.get("fitZoomLevel").onsuccess = (evZ) => {
+                if (Number.isFinite(evZ.target.result)) zoomLevel = Math.max(.5,Math.min(5,evZ.target.result));
                 store.get("pageBackgrounds").onsuccess = (evBg) => {
                     const saved = Array.isArray(evBg.target.result) ? evBg.target.result : [];
                     pageBackgrounds = pages.map((_, i) => saved[i] || null);
                     currentPage = Math.max(0, Math.min(currentPage, pages.length - 1));
-                    renderPage(); syncBookPart();
+                    store.get("sharedPageSize").onsuccess = (evSize) => { sharedPageSize = validPageSize(evSize.target.result) ? evSize.target.result : null; renderPage(); syncBookPart(); };
                 };
             };
         };
@@ -371,6 +410,7 @@ uploadBackground.onchange = async e => {
 // --- 5. Core Rendering ---
 function renderPage() {
     page.innerHTML = "";
+    prepareImageRatios();
     if (!pages[currentPage]) pages[currentPage] = [];
     pageNumber.textContent = `Page ${currentPage + 1} / ${pages.length}`;
     renderBackground();
@@ -389,7 +429,7 @@ function renderPage() {
 
         if (item.type === "sticker") {
             div.style.width = item.size + "px";
-            div.innerHTML = `<img style="width:100%;height:100%;pointer-events:none;">
+            div.innerHTML = `<img style="width:100%;height:auto;display:block;pointer-events:none;">
                              <button class="deleteBtn">x</button>
                              <div class="resizeHandle"></div>
                              <div class="rotateHandle"></div>
@@ -409,7 +449,7 @@ function renderPage() {
                              <div class="rotateLabel" style="transform:translateX(-50%) rotate(${-(item.rotation || 0)}deg);">${displayRot}&#176;</div>`;
         }
 
-        if(item.type === "sticker") div.querySelector("img").src=item.src;
+        if(item.type === "sticker") {const img = div.querySelector("img"); img.addEventListener('load',()=>{if(img.naturalWidth){imageRatios.set(item.src,img.naturalHeight/img.naturalWidth);if(div.isConnected&&!activePageExport&&!pageGesture)updateZoom();}}); img.src=item.src;}
         else {const span=div.querySelector(".textContent");span.style.fontFamily=item.font;span.innerText=item.text;}
         page.appendChild(div);
         enableDrag(div, index);
@@ -473,7 +513,7 @@ textEditBox.oninput = () => {
         pages[currentPage][selectedItem].text = val;
         const div = document.querySelectorAll(".item")[selectedItem];
         if (div) div.querySelector('.textContent').innerText = val;
-        saveData();
+        updateZoom(); saveData();
     }
 };
 
@@ -507,25 +547,20 @@ function enableDrag(div, index) {
         div.style.zIndex = 1000;
         
         let pageRect = page.getBoundingClientRect();
-        let offsetX = (e.clientX - pageRect.left) / zoomLevel - pages[currentPage][index].x;
-        let offsetY = (e.clientY - pageRect.top) / zoomLevel - pages[currentPage][index].y;
+        let offsetX = (e.clientX - pageRect.left) / viewScale - pages[currentPage][index].x;
+        let offsetY = (e.clientY - pageRect.top) / viewScale - pages[currentPage][index].y;
         
+        pageGesture = true;
         div.setPointerCapture(e.pointerId);
 
         const moveDrag = (me) => {
-            let nx = (me.clientX - pageRect.left) / zoomLevel - offsetX;
-            let ny = (me.clientY - pageRect.top) / zoomLevel - offsetY;
+            let nx = (me.clientX - pageRect.left) / viewScale - offsetX;
+            let ny = (me.clientY - pageRect.top) / viewScale - offsetY;
 
-            // --- REFINED BARRIER LOGIC ---
-            const topBar = document.querySelector('.topBar');
-            const TOP_BAR_HEIGHT = topBar ? topBar.offsetHeight : 70;
-            
-            let barrierY = (TOP_BAR_HEIGHT - pageRect.top) / zoomLevel;
-
-            if (ny < barrierY) {
-                ny = barrierY; 
-            }
-            // -----------------------------
+            // Work in saved page coordinates, independent of screen size.
+            // Keep an intentionally moved item reachable, without moving saved items during fitting.
+            nx = Math.max(0, Math.min(nx, Math.max(0,page.clientWidth-div.offsetWidth)));
+            ny = Math.max(0, Math.min(ny, Math.max(0,page.clientHeight-div.offsetHeight)));
 
             div.style.left = nx + "px"; 
             div.style.top = ny + "px";
@@ -535,12 +570,15 @@ function enableDrag(div, index) {
 
         const endDrag = (me) => { 
             div.style.zIndex = ""; 
-            div.releasePointerCapture(me.pointerId);
+            if(div.hasPointerCapture(me.pointerId)) div.releasePointerCapture(me.pointerId);
+            pageGesture = false;
+            div.removeEventListener("pointerup",endDrag); div.removeEventListener("pointercancel",endDrag);
             div.removeEventListener("pointermove", moveDrag);
-            saveData(); 
+            updateZoom(); saveData(); 
         };
         div.addEventListener("pointermove", moveDrag);
         div.addEventListener("pointerup", endDrag, {once:true});
+        div.addEventListener("pointercancel", endDrag, {once:true});
     });
 }
 
@@ -550,20 +588,24 @@ function enableResize(div, index) {
         e.stopPropagation();
         let startX = e.clientX; 
         let startSize = pages[currentPage][index].size;
+        pageGesture = true;
         handle.setPointerCapture(e.pointerId);
         const moveResize = (me) => {
-            let ns = Math.max(20, startSize + (me.clientX - startX) / zoomLevel);
+            let ns = Math.max(20, startSize + (me.clientX - startX) / viewScale);
             pages[currentPage][index].size = ns;
             if (pages[currentPage][index].type === "sticker") div.style.width = ns + "px";
             else div.style.fontSize = ns + "px";
         };
         const endResize = (me) => { 
-            handle.releasePointerCapture(me.pointerId);
+            if(handle.hasPointerCapture(me.pointerId)) handle.releasePointerCapture(me.pointerId);
+            pageGesture = false;
             handle.removeEventListener("pointermove", moveResize);
-            saveData(); 
+            handle.removeEventListener("pointerup",endResize); handle.removeEventListener("pointercancel",endResize);
+            updateZoom(); saveData(); 
         };
         handle.addEventListener("pointermove", moveResize);
         handle.addEventListener("pointerup", endResize, {once:true});
+        handle.addEventListener("pointercancel", endResize, {once:true});
     });
 }
 
@@ -571,6 +613,7 @@ function enableRotate(div, index) {
     let handle = div.querySelector(".rotateHandle");
     handle.addEventListener("pointerdown", (e) => {
         e.stopPropagation();
+        pageGesture = true;
         handle.setPointerCapture(e.pointerId);
         const moveRotate = (me) => {
             let rect = div.getBoundingClientRect();
@@ -587,12 +630,15 @@ function enableRotate(div, index) {
             rotateLabel.style.transform = `translateX(-50%) rotate(${-angle}deg)`;
         };
         const endRotate = (me) => { 
-            handle.releasePointerCapture(me.pointerId);
+            if(handle.hasPointerCapture(me.pointerId)) handle.releasePointerCapture(me.pointerId);
+            pageGesture = false;
             handle.removeEventListener("pointermove", moveRotate);
-            saveData(); 
+            handle.removeEventListener("pointerup",endRotate); handle.removeEventListener("pointercancel",endRotate);
+            updateZoom(); saveData(); 
         };
         handle.addEventListener("pointermove", moveRotate);
         handle.addEventListener("pointerup", endRotate, {once:true});
+        handle.addEventListener("pointercancel", endRotate, {once:true});
     });
 }
 
@@ -608,20 +654,35 @@ function enableDelete(div, index) {
 
 // --- 9. Toolbar Helpers ---
 function updateZoom() {
-    page.style.transform = `scale(${zoomLevel})`;
+    const g = pageGeometry();
+    page.style.width = `${g.width}px`; page.style.height = `${g.height}px`;
+    // Always use a single uniform scale. Include any pre-existing off-page positions in the view.
+    const w = pageWrapper.clientWidth, h = pageWrapper.clientHeight;
+    if (!w || !h) return;
+    const fullW = g.width-g.left, fullH = g.height-g.top;
+    const fit = Math.min(1,w/fullW,h/fullH);
+    viewScale = fit * zoomLevel;
+    const stageW = Math.max(w,Math.ceil(fullW*viewScale)), stageH = Math.max(h,Math.ceil(fullH*viewScale));
+    pageStage.style.width = `${stageW}px`; pageStage.style.height = `${stageH}px`;
+    page.style.left = `${(stageW-fullW*viewScale)/2-g.left*viewScale}px`;
+    page.style.top = `${(stageH-fullH*viewScale)/2-g.top*viewScale}px`;
+    page.style.setProperty('--page-scale', viewScale);
+    page.style.transform = '';
     zoomLabel.textContent = Math.round(zoomLevel * 100) + "%";
+    zoomLabel.title = 'Zoom relative to Fit Page';
 }
-
-zoomInBtn.onclick = () => {
-    zoomLevel = Math.min(zoomLevel + 0.1, 3);
-    updateZoom();
-    saveData();
-};
-
-zoomOutBtn.onclick = () => {
-    zoomLevel = Math.max(zoomLevel - 0.1, 0.5);
-    updateZoom();
-    saveData();
+function fitPage() { zoomLevel = 1; updateZoom(); pageWrapper.scrollTo(0,0); saveData(); }
+zoomInBtn.onclick = () => { zoomLevel = Math.min(zoomLevel * 1.25, 5); updateZoom(); saveData(); };
+zoomOutBtn.onclick = () => { zoomLevel = Math.max(zoomLevel / 1.25, .5); updateZoom(); saveData(); };
+document.getElementById('fitPageBtn').onclick = fitPage;
+document.getElementById('sharePageSizeBtn').onclick = () => {
+    if (!db || syncBookLoaded < 2 || syncBookFailed) {alert('Wait for your saved book to load.');return;}
+    const width = bookContainer.clientWidth, height = bookContainer.clientHeight;
+    if (width < 1000) {alert('Set the shared page size on your laptop with the book open at its original window size.');return;}
+    if (!validPageSize({width,height})) {alert('Could not determine the page size.');return;}
+    if (!confirm(`Use this laptop's ${width} × ${height} page size on all devices? Sticker positions and sizes will stay unchanged. Then use Device Sync to save it.`)) return;
+    sharedPageSize = {width,height}; fitPage();
+    alert('Shared page size saved. Open Device Sync and click Sync Now.');
 };
 
 resetPageBtn.onclick = () => {
@@ -805,7 +866,7 @@ async function capturePage(transparent, scale) {
         return await html2canvas(page, {
             backgroundColor:null, scale, useCORS:true, logging:false,
             onclone(doc) {
-                const clone=doc.getElementById('page');clone.style.transform='none';clone.style.transition='none';clone.style.boxShadow='none';
+                const clone=doc.getElementById('page');clone.style.transform='none';clone.style.transition='none';clone.style.boxShadow='none';clone.style.left='0';clone.style.top='0';clone.style.overflow='hidden';const stage=doc.getElementById('pageStage');stage.style.width=clone.style.width;stage.style.height=clone.style.height;stage.style.overflow='visible';const wrap=doc.getElementById('pageWrapper');wrap.style.overflow='visible';wrap.style.top='0';wrap.style.left='0';wrap.scrollTop=0;wrap.scrollLeft=0;
                 if(transparent){clone.style.background='transparent';}
                 clone.querySelectorAll('.deleteBtn,.resizeHandle,.rotateHandle,.rotateLabel').forEach(el=>el.remove());
             }
@@ -849,7 +910,7 @@ async function exportPage(format) {
         if(error.name==='AbortError'){closePageExport();}
         else{console.warn(error);pageExportStatus.textContent=error.message||'Could not download this page. Please try again.';pageExportProgress.hidden=true;cancelPageExport.textContent='Close';}
     } finally {
-        page.style.transform=oldTransform;page.style.transition=oldTransition;activePageExport=null;downloadPageBtn.disabled=false;
+        page.style.transform=oldTransform;page.style.transition=oldTransition;activePageExport=null;downloadPageBtn.disabled=false;updateZoom();
     }
 }
 cancelPageExport.onclick=()=>{if(activePageExport){activePageExport.abort();pageExportStatus.textContent='Cancelling…';}else closePageExport();};
@@ -998,6 +1059,7 @@ page.onpointerdown = (e) => {
 });
 
 window.addEventListener("resize", () => {
+    if (!activePageExport && !pageGesture) updateZoom();
     [fontPanel, layerPanel].forEach((panel) => {
         if (panel.style.display !== "none") {
             keepFloatingPanelInsideScreen(panel);
@@ -1005,6 +1067,8 @@ window.addEventListener("resize", () => {
         }
     });
 });
+
+document.fonts?.ready.then(()=>{if(!activePageExport&&!pageGesture)updateZoom();});
 
 // --- Touch-Optimized Layering Logic ---
 const handleLayerChange = (action) => {
@@ -1039,23 +1103,24 @@ const handleLayerChange = (action) => {
 // Sync only book content; current page, zoom, and floating panel positions stay device-specific.
 window.syncAdapter={
  id:'sticker-book',
- async snapshot(){await syncBookReady; if(!db||syncBookFailed)throw Error('Sticker Book storage is unavailable. Reload the website before syncing.');return JSON.parse(JSON.stringify({pages,pageBackgrounds,customCoverURL}));},
+ async snapshot(){await syncBookReady; if(!db||syncBookFailed)throw Error('Sticker Book storage is unavailable. Reload the website before syncing.');return JSON.parse(JSON.stringify({pages,pageBackgrounds,customCoverURL,...(sharedPageSize?{sharedPageSize}:{})}));},
  validate(d){
    const src=s=>typeof s==='string'&&/^data:image\/(?:png|jpeg|webp|gif|bmp|avif);base64,[a-z0-9+/=\s]+$/i.test(s);
    if(!d||!Array.isArray(d.pages)||!d.pages.length||!Array.isArray(d.pageBackgrounds)||d.pageBackgrounds.length!==d.pages.length||(d.customCoverURL!==null&&!src(d.customCoverURL)))throw Error('Invalid sticker book snapshot.');
+   if(d.sharedPageSize!==undefined&&!validPageSize(d.sharedPageSize))throw Error('Invalid shared page size.');
    for(const p of d.pages){if(!Array.isArray(p))throw Error('Invalid sticker page.');for(const i of p){if(!i||!['sticker','text'].includes(i.type)||![i.x,i.y,i.size,i.rotation??0].every(Number.isFinite)||i.size<=0||(i.type==='sticker'?!src(i.src):typeof i.text!=='string'||typeof i.font!=='string'))throw Error('Invalid sticker or text item.');}}
    for(const b of d.pageBackgrounds){if(b===null)continue;if(!b||!['preset','upload','color'].includes(b.type)||b.type==='upload'&&!src(b.src)||b.type==='preset'&&!wallpaperPresets.some(p=>p.id===b.id)||b.type==='color'&&!/^#[0-9a-f]{6}$/i.test(b.color))throw Error('Invalid page background.');}
  },
  empty(d){return d.pages.length===1&&d.pages[0].length===0&&d.pageBackgrounds[0]===null&&d.customCoverURL===null;},
- interacting(){return isFlipping||pageExportDialog.open||selectedItem!==null||document.activeElement===textEditBox||document.querySelector('#presentationScreen:not([hidden])')!==null;},
+ interacting(){return pageGesture||isFlipping||pageExportDialog.open||selectedItem!==null||document.activeElement===textEditBox||document.querySelector('#presentationScreen:not([hidden])')!==null;},
  async apply(d,expected,canonical){
    this.validate(d);await syncBookReady;if(canonical(await this.snapshot())!==expected)throw Error('Local book changed during sync.');
    // Stop pending writes, prevent new pointer interaction during the short atomic transaction.
    clearTimeout(saveTimeout);const surfaces=[coverScreen,bookContainer];const old=surfaces.map(el=>el.inert);surfaces.forEach(el=>el.inert=true);
    const index=Math.min(currentPage,d.pages.length-1);
    try{
-     await new Promise((resolve,reject)=>{const tx=db.transaction('bookData','readwrite'),s=tx.objectStore('bookData');s.put(d.pages,'pages');s.put(d.pageBackgrounds,'pageBackgrounds');s.put(d.customCoverURL,'customCoverURL');s.put(index,'currentPage');s.put(zoomLevel,'zoomLevel');tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(Error('Could not save downloaded book to this device.'));});
-     pages=d.pages;pageBackgrounds=d.pageBackgrounds;customCoverURL=d.customCoverURL;++coverRevision;currentPage=index;selectedItem=null;layerPanel.style.display='none';fontPanel.style.display='none';renderCover();renderPage();
+     await new Promise((resolve,reject)=>{const tx=db.transaction('bookData','readwrite'),s=tx.objectStore('bookData');s.put(d.pages,'pages');s.put(d.pageBackgrounds,'pageBackgrounds');s.put(d.customCoverURL,'customCoverURL');s.put(index,'currentPage');s.put(zoomLevel,'fitZoomLevel');s.put(d.sharedPageSize||null,'sharedPageSize');tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(Error('Could not save downloaded book to this device.'));});
+     pages=d.pages;sharedPageSize=d.sharedPageSize||null;pageBackgrounds=d.pageBackgrounds;customCoverURL=d.customCoverURL;++coverRevision;currentPage=index;selectedItem=null;layerPanel.style.display='none';fontPanel.style.display='none';renderCover();renderPage();
    }finally{surfaces.forEach((el,i)=>el.inert=old[i]);}
  }
 };
