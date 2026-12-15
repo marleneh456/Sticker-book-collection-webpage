@@ -65,8 +65,8 @@ function pageGeometry(items = pages[currentPage] || []) {
     }
     return {width:Math.ceil(right),height:Math.ceil(bottom),left:Math.floor(left),top:Math.floor(top)};
 }
-// Keep the saved desktop coordinates. Only the local page bounds adapt to the screen.
-function viewportPageGeometry(g, w, h) {
+// Keep the saved desktop coordinates on every device so the phone matches the laptop layout.
+function viewportPageGeometry(g) {
     return g;
 }
 function prepareImageRatios() {
@@ -277,6 +277,11 @@ function enableFloatingPanel(panel) {
 // --- 4. Database Functions ---
 function saveData() {
     if (!db) return;
+    if (!mobileLayout.matches) {
+        const width = bookContainer.clientWidth || window.innerWidth;
+        const height = bookContainer.clientHeight || window.innerHeight;
+        if (validPageSize({width, height})) sharedPageSize = {width, height};
+    }
     clearTimeout(saveTimeout);
     saveTimeout = setTimeout(() => {
         const tx = db.transaction("bookData", "readwrite");
@@ -680,7 +685,7 @@ function updateZoom() {
     page.style.width = `${g.width}px`; page.style.height = `${g.height}px`;
     // Always use a single uniform scale. Include any pre-existing off-page positions in the view.
     const fullW = g.width-g.left, fullH = g.height-g.top;
-    const fit = Math.min(1,w/fullW,h/fullH);
+    const fit = Math.min(1, w / fullW, h / fullH);
     viewScale = fit * zoomLevel;
     const stageW = Math.max(w,Math.ceil(fullW*viewScale)), stageH = Math.max(h,Math.ceil(fullH*viewScale));
     pageStage.style.width = `${stageW}px`; pageStage.style.height = `${stageH}px`;
@@ -690,7 +695,6 @@ function updateZoom() {
     page.style.transform = '';
     zoomLabel.textContent = Math.round(zoomLevel * 100) + "%";
     zoomLabel.title = 'Zoom relative to Fit Page';
-    const mobileZoomLabel = document.getElementById('mobileZoomLabel'); if (mobileZoomLabel) mobileZoomLabel.textContent = zoomLabel.textContent;
     // Screen-sized controls: do not modify any saved image or font sizes.
     page.style.setProperty('--screen-handle', `${32/viewScale}px`);
     page.style.setProperty('--screen-handle-mark', `${18/viewScale}px`);
@@ -713,19 +717,7 @@ function changeViewZoom(multiplier) {
 }
 zoomInBtn.onclick = () => changeViewZoom(1.25);
 zoomOutBtn.onclick = () => changeViewZoom(.8);
-const mobileZoomIn = document.getElementById('mobileZoomIn'); if (mobileZoomIn) mobileZoomIn.onclick = zoomInBtn.onclick;
-const mobileZoomOut = document.getElementById('mobileZoomOut'); if (mobileZoomOut) mobileZoomOut.onclick = zoomOutBtn.onclick;
-const mobileFit = document.getElementById('mobileFit'); if (mobileFit) mobileFit.onclick = fitPage;
 document.getElementById('fitPageBtn').onclick = fitPage;
-document.getElementById('sharePageSizeBtn').onclick = () => {
-    if (!db || syncBookLoaded < 2 || syncBookFailed) {alert('Wait for your saved book to load.');return;}
-    const width = bookContainer.clientWidth, height = bookContainer.clientHeight;
-    if (width < 1000) {alert('Set the shared page size on your laptop with the book open at its original window size.');return;}
-    if (!validPageSize({width,height})) {alert('Could not determine the page size.');return;}
-    if (!confirm(`Use this laptop's ${width} × ${height} page size on all devices? Sticker positions and sizes will stay unchanged. Then use Device Sync to save it.`)) return;
-    sharedPageSize = {width,height}; fitPage();
-    alert('Shared page size saved. Open Device Sync and click Sync Now.');
-};
 
 resetPageBtn.onclick = () => {
     pages[currentPage] = [];
