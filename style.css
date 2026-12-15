@@ -774,7 +774,7 @@ html, body{
 }
 
 /* Readable controls independent of the saved page scale. */
-#mobileViewTools, #mobileTextLayers { display:none; }
+#mobileTextLayers { display:none; }
 .coverContent { --cover-title-size: clamp(20px, 3.6vw, 30px); }
 .coverContent h1 { font-size:var(--cover-title-size); line-height:1.2; margin:0 0 16px; }
 .coverContent #openBookBtn, .coverContent .coverSync {
@@ -803,10 +803,7 @@ html, body{
   .presentationCoverTitle h1 { font-size:clamp(22px,5.6vw,30px); }
   .presentationEdgeArrow { width:44px; height:64px; }
   .presentationEdgeArrow svg { width:32px; height:32px; }
-  #mobileViewTools { display:flex; position:absolute; z-index:115; top:66px; left:50%; transform:translateX(-50%); align-items:center; gap:5px; padding:4px; border-radius:8px; background:#ffffffee; box-shadow:0 2px 8px #0002; white-space:nowrap; }
-  #mobileViewTools button { min-width:40px; min-height:40px; padding:6px 10px; border:0; border-radius:5px; background:#4c5eff; color:white; font:bold 15px Arial,sans-serif; touch-action:manipulation; }
-  #mobileZoomLabel { min-width:52px; text-align:center; font:700 14px Arial,sans-serif; }
-  #pageWrapper { top:118px; bottom:112px; height:auto; }
+  #pageWrapper { top:76px; bottom:112px; height:auto; }
   .topBar { pointer-events:none; z-index:116; }
   .topBar .menu-toggle,.topBar:not(.collapsed) #topBarContent { pointer-events:auto; }
   #topBarContent { margin-top:58px; padding:8px 4px; max-height: min(65dvh,500px); overflow:auto; background:#fffffff5; }
@@ -829,11 +826,8 @@ html, body{
   #textEditBox,#fontSelect,#effectSelect,#colorPicker,#neonColorPicker,#shadowAColorPicker,#shadowBColorPicker,#shadowCColorPicker { width:100%; min-height:40px; font-size:16px; margin-top:6px; }
   #textEditBox { min-height:70px; padding:8px; }
   .effect-extra label { font-size:14px; }
-  #layerPanel button:not(.panelClose), #mobileTextLayers button { min-height:40px; font-size:14px; }
+  #layerPanel button:not(.panelClose) { min-height:40px; font-size:14px; }
   #layerPanel .panelClose { width:36px; padding:0; margin:0; }
-  #mobileTextLayers { display:block; margin-top:12px; }
-  #mobileTextLayers > div { display:flex; gap:6px; margin-top:6px; }
-  #mobileTextLayers button { flex:1; padding:6px 4px; }
   .item.selected { outline:2px solid #6554ff; outline-offset:0; }
   .item .deleteBtn,.item .resizeHandle,.item .rotateHandle { width:var(--screen-handle,32px); height:var(--screen-handle,32px); background:transparent; border:0; padding:0; font-size:0; touch-action:none; }
   .item .deleteBtn { top:calc(-1 * var(--screen-handle)); right:calc(-.5 * var(--screen-handle)); }
@@ -855,7 +849,6 @@ html, body{
   .coverContent h1 { margin-bottom:8px; }
   .coverContent #openBookBtn,.coverContent .coverSync { margin-top:6px; min-height:40px; padding:6px; }
   .coverDownloadControls { margin-top:10px; }
-  #mobileViewTools { top:57px; }
   #pageWrapper { top:105px; bottom:64px; }
 }
 /* Keep the original cover download area below its title panel on taller phones. */
@@ -871,13 +864,3 @@ html, body{
 .pageFlipCopy { overflow:hidden; pointer-events:none; }
 .pageFlipShade { position:absolute; inset:0; pointer-events:none; opacity:0; }
 
-/* Portrait phone pages fill the browser viewport, just like the cover.
-   The toolbars are overlays; their existing touch targets are unchanged. */
-@media (max-width:1000px) and (pointer:coarse) and (orientation:portrait), (max-width:600px) and (orientation:portrait) {
-  #pageWrapper { inset:0; width:100%; height:100%; scrollbar-width:none; }
-  #pageWrapper::-webkit-scrollbar { display:none; }
-  #page { box-shadow:none; }
-  .uploadArea { pointer-events:none; }
-  .uploadArea input,.uploadArea button,.uploadArea .pageDownloadWrap { pointer-events:auto; }
-  #presentationScreen { height:100vh; height:100dvh; width:100%; }
-}

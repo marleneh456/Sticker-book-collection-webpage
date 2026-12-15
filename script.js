@@ -67,10 +67,7 @@ function pageGeometry(items = pages[currentPage] || []) {
 }
 // Keep the saved desktop coordinates. Only the local page bounds adapt to the screen.
 function viewportPageGeometry(g, w, h) {
-    if (!portraitPhone() || w <= 0 || h <= 0) return g;
-    const aspect = h / w;
-    const width = Math.max(g.width-g.left, (g.height-g.top)/aspect);
-    return {...g, width:g.left+Math.ceil(width), height:g.top+Math.ceil(width*aspect)};
+    return g;
 }
 function prepareImageRatios() {
     for (const items of pages) for (const item of items) {
@@ -683,7 +680,7 @@ function updateZoom() {
     page.style.width = `${g.width}px`; page.style.height = `${g.height}px`;
     // Always use a single uniform scale. Include any pre-existing off-page positions in the view.
     const fullW = g.width-g.left, fullH = g.height-g.top;
-    const fit = Math.min(portraitPhone() ? Infinity : 1,w/fullW,h/fullH);
+    const fit = Math.min(1,w/fullW,h/fullH);
     viewScale = fit * zoomLevel;
     const stageW = Math.max(w,Math.ceil(fullW*viewScale)), stageH = Math.max(h,Math.ceil(fullH*viewScale));
     pageStage.style.width = `${stageW}px`; pageStage.style.height = `${stageH}px`;
@@ -693,7 +690,7 @@ function updateZoom() {
     page.style.transform = '';
     zoomLabel.textContent = Math.round(zoomLevel * 100) + "%";
     zoomLabel.title = 'Zoom relative to Fit Page';
-    document.getElementById('mobileZoomLabel').textContent = zoomLabel.textContent;
+    const mobileZoomLabel = document.getElementById('mobileZoomLabel'); if (mobileZoomLabel) mobileZoomLabel.textContent = zoomLabel.textContent;
     // Screen-sized controls: do not modify any saved image or font sizes.
     page.style.setProperty('--screen-handle', `${32/viewScale}px`);
     page.style.setProperty('--screen-handle-mark', `${18/viewScale}px`);
@@ -716,9 +713,9 @@ function changeViewZoom(multiplier) {
 }
 zoomInBtn.onclick = () => changeViewZoom(1.25);
 zoomOutBtn.onclick = () => changeViewZoom(.8);
-document.getElementById('mobileZoomIn').onclick = zoomInBtn.onclick;
-document.getElementById('mobileZoomOut').onclick = zoomOutBtn.onclick;
-document.getElementById('mobileFit').onclick = fitPage;
+const mobileZoomIn = document.getElementById('mobileZoomIn'); if (mobileZoomIn) mobileZoomIn.onclick = zoomInBtn.onclick;
+const mobileZoomOut = document.getElementById('mobileZoomOut'); if (mobileZoomOut) mobileZoomOut.onclick = zoomOutBtn.onclick;
+const mobileFit = document.getElementById('mobileFit'); if (mobileFit) mobileFit.onclick = fitPage;
 document.getElementById('fitPageBtn').onclick = fitPage;
 document.getElementById('sharePageSizeBtn').onclick = () => {
     if (!db || syncBookLoaded < 2 || syncBookFailed) {alert('Wait for your saved book to load.');return;}
