@@ -138,7 +138,16 @@
         referenceWidth = base.width;
         referenceHeight = base.height;
         const panel = coverScreen.querySelector('.coverContent');
-        if (panel.offsetWidth && panel.offsetHeight) coverPanelSize = {width:panel.offsetWidth,height:panel.offsetHeight};
+        if (panel.offsetWidth && panel.offsetHeight) {
+            const sw = coverScreen.clientWidth || referenceWidth || panel.offsetWidth;
+            const sh = coverScreen.clientHeight || referenceHeight || panel.offsetHeight;
+            const widthRatio = Math.min(0.92, panel.offsetWidth / sw);
+            const heightRatio = Math.min(0.86, panel.offsetHeight / sh);
+            coverPanelSize = {
+                width: Math.round(referenceWidth * widthRatio),
+                height: Math.round(referenceHeight * heightRatio)
+            };
+        }
         slides = [{cover:true,src:customCoverURL || defaultCoverURL,title:panel.querySelector('h1').textContent.trim()},
             ...pages.map((items,i) => ({items:items.map(item => ({...item})),background:pageBackgrounds[i] ? {...pageBackgrounds[i]} : null}))];
         index = -1; active = true; busy = false; ownsFullscreen = false;

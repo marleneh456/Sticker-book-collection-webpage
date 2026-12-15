@@ -47,6 +47,12 @@ function getBasePageSize() {
     const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
     return w <= 1000 ? {width:1280,height:720} : {width:w,height:h};
 }
+function getPreferredMobileZoom() {
+    const w = window.innerWidth || document.documentElement.clientWidth || 0;
+    const h = window.innerHeight || document.documentElement.clientHeight || 0;
+    if (w > 700) return 1;
+    return w > h ? 1.2 : 1.65;
+}
 function pageGeometry(items = pages[currentPage] || []) {
     const base = getBasePageSize();
     let right = base.width, bottom = base.height, left = 0, top = 0;
@@ -294,6 +300,8 @@ function loadData() {
             if (ev.target.result !== undefined) currentPage = ev.target.result;
             store.get("fitZoomLevel").onsuccess = (evZ) => {
                 if (Number.isFinite(evZ.target.result)) zoomLevel = Math.max(.5,Math.min(5,evZ.target.result));
+                else zoomLevel = getPreferredMobileZoom();
+                if ((window.innerWidth || document.documentElement.clientWidth || 0) <= 700 && zoomLevel <= 1.01) zoomLevel = getPreferredMobileZoom();
                 store.get("pageBackgrounds").onsuccess = (evBg) => {
                     const saved = Array.isArray(evBg.target.result) ? evBg.target.result : [];
                     pageBackgrounds = pages.map((_, i) => saved[i] || null);
