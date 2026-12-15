@@ -42,11 +42,12 @@
             slide.style.height = `${height * factor}px`;
             canvas.style.transform = `scale(${factor})`;
             // Match the display exactly; rounding the logical bounds can leave a subpixel edge.
-            if (portraitPhone()) {
+            if (mobileLayout.matches) {
                 slide.style.width=`${stage.clientWidth}px`; slide.style.height=`${stage.clientHeight}px`;
                 canvas.style.left=`${(stage.clientWidth-width*factor)/2}px`;
                 canvas.style.top=`${(stage.clientHeight-height*factor)/2}px`;
             } else { canvas.style.left='0'; canvas.style.top='0'; }
+            slide.classList.toggle('phoneFullSlide',mobileLayout.matches);
         });
     }
     function createSlide(data) {
@@ -76,6 +77,8 @@
             canvas.style.backgroundImage = src ? `url("${src}")` : 'none';
             canvas.style.backgroundSize = fit === 'stretch' ? '100% 100%' : fit === 'tile' ? 'auto' : fit;
             canvas.style.backgroundRepeat = fit === 'tile' ? 'repeat' : 'no-repeat';
+            for (const key of ['backgroundColor','backgroundImage','backgroundPosition','backgroundSize','backgroundRepeat']) slide.style[key] = canvas.style[key];
+            slide.style.backgroundPosition = 'center';
             for (const item of data.items) {
                 const el = document.createElement('div'); el.className = 'presentationObject';
                 el.style.left = `${item.x-g.left}px`; el.style.top = `${item.y-g.top}px`;
@@ -189,6 +192,7 @@
     screen.addEventListener('pointerdown',showControls);
     screen.addEventListener('focusin',showControls);
     window.addEventListener('resize',sizeSlides);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(sizeSlides).observe(stage);
     document.addEventListener('fullscreenchange',() => {
         fullscreen.textContent = document.fullscreenElement === screen ? 'Windowed' : 'Full Screen';
         if (active && ownsFullscreen && !document.fullscreenElement) { stop(); return; }

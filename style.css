@@ -877,3 +877,50 @@ html, body{
   .uploadArea input,.uploadArea button,.uploadArea .pageDownloadWrap { pointer-events:auto; }
   #presentationScreen { height:100vh; height:100dvh; width:100%; }
 }
+
+
+/* Phone viewport fix: keep one shared, proportional artwork canvas while
+   the wallpaper covers the actual screen in both orientations. */
+@media (max-width:1000px) and (pointer:coarse), (max-width:600px) {
+  html,body { width:100%; height:100%; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  #bookContainer,#coverScreen { position:fixed; inset:0; width:100%; height:100vh; height:100dvh; }
+  #pageWrapper { inset:0; width:100%; height:100%; scrollbar-width:none; }
+  #pageWrapper::-webkit-scrollbar { display:none; }
+  #page:not(.pageExportCopy) { background:transparent !important; box-shadow:none; }
+  #pageWrapper.flippingWallpaper { background:transparent !important; }
+  .presentationSlide.phoneFullSlide > .presentationCanvas { background:transparent !important; }
+  .topBar { top:max(10px,env(safe-area-inset-top)); }
+  #topBarContent { background:transparent; border-radius:0; margin-left:max(5px,env(safe-area-inset-left)); margin-right:max(5px,env(safe-area-inset-right)); }
+  .topBar button { border-radius:0; opacity:.8; font-weight:bolder; }
+  #backgroundBtn { top:max(12px,env(safe-area-inset-top)); right:max(12px,env(safe-area-inset-right)); }
+  #leftArrow { left:max(2px,env(safe-area-inset-left)); }
+  #rightArrow { right:max(2px,env(safe-area-inset-right)); }
+  .uploadArea { bottom:max(12px,env(safe-area-inset-bottom)); padding:0 max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left)); pointer-events:none; }
+  .uploadArea input,.uploadArea button,.uploadArea .pageDownloadWrap { pointer-events:auto; }
+  #presentationScreen { width:100%; height:100vh; height:100dvh; }
+  #presentationControls { bottom:max(12px,env(safe-area-inset-bottom)); }
+  .presentationLaunch { top:max(12px,env(safe-area-inset-top)); left:max(12px,env(safe-area-inset-left)); }
+}
+/* Compact cover and overlay controls in short landscape Safari windows.
+   Keep the title and the two main buttons at the same font size. */
+@media (max-width:1000px) and (pointer:coarse) and (orientation:landscape), (max-width:600px) and (orientation:landscape) {
+  #coverScreen { justify-content:center; padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left)); }
+  .coverContent { --cover-title-size:clamp(16px,5.5dvh,20px); width:min(254px,42vw); padding:10px 14px; margin:0; }
+  .coverContent h1 { margin:0 0 6px; }
+  .coverContent #openBookBtn,.coverContent .coverSync { min-height:34px; margin:5px 0 0; padding:5px 8px; }
+  .coverDownloadControls { position:static; transform:none; width:100%; margin-top:8px; }
+  #downloadCoverBtn { min-height:32px; padding:5px 8px; font-size:13px; }
+  .coverImageActions { margin-top:5px; gap:5px; }
+  .coverUploadLabel,#resetCoverBtn { min-height:30px; font-size:12px; padding:4px 8px; }
+  .presentationLaunch { min-height:36px; font-size:12px; padding:7px 10px; }
+  .uploadArea { display:flex; align-items:center; justify-content:center; gap:8px; bottom:max(6px,env(safe-area-inset-bottom)); }
+  .uploadArea > br { display:none; }
+  #uploadSticker { max-width:min(44vw,320px); font-size:13px; padding:7px; }
+  #downloadPageBtn { min-height:36px; font-size:13px; padding:7px 13px; }
+  #topBarContent { max-height:calc(100dvh - 76px); }
+}
+@media (max-width:1000px) and (pointer:coarse) and (orientation:landscape) and (max-height:230px) {
+  #coverScreen { justify-content:flex-start; }
+}
+
+#pageWrapper:not(.phoneWallpaper) { background:transparent !important; }

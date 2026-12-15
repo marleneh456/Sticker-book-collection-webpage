@@ -45,3 +45,9 @@ Page arrows now animate the visible portion of the page around a screen-centered
 
 ### Portrait phone pages
 When held upright, the phone expands the local logical page to the browser viewport aspect ratio. The cover and every presentation page fill the available screen. The editing controls overlay the page. Fit Page returns to the full portrait view; zoom remains local to the device. Image aspect ratios and existing shared coordinates are unchanged, so desktop artwork may occupy the upper portion of a taller page. Wallpaper fit settings are retained, and a phone export uses the current portrait page dimensions. The first visit after this update starts at Fit Page rather than the old 150% zoom. Mobile Safari may still show its own browser controls; a website cannot always hide those. No changes to your token or data repository are required.
+
+## Phone full-screen layout update
+- Portrait and landscape use the full available browser viewport for the page wallpaper. The shared artwork is uniformly fitted and centered; saved sticker/text coordinates, sizes, rotations and the desktop export dimensions are not rewritten to phone dimensions. Landscape artwork therefore may be smaller than the full screen, especially in portrait.
+- The existing menu contains the normal view controls; no extra zoom toolbar is added. The landscape cover is compact and keeps matching title/Open Book/Device Sync font sizes.
+- The page wallpaper fills both orientations using the chosen wallpaper fit setting. Presentation and normal page flips also use the full viewport on phones. Safari's own navigation/status bars are outside the site's control.
+- Back up your book, update the public website files, and refresh both devices. Keep the existing private repository, token and storage data. Phone zoom starts at 100% on first launch of this revision. The previously saved shared laptop dimensions remain unchanged.

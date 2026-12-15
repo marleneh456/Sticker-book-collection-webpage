@@ -277,7 +277,7 @@ function enableFloatingPanel(panel) {
 // --- 4. Database Functions ---
 function saveData() {
     if (!db) return;
-    if (!mobileLayout.matches) {
+    if (!mobileLayout.matches && !sharedPageSize) {
         const width = bookContainer.clientWidth || window.innerWidth;
         const height = bookContainer.clientHeight || window.innerHeight;
         if (validPageSize({width, height})) sharedPageSize = {width, height};
@@ -289,7 +289,7 @@ function saveData() {
         store.put(JSON.parse(JSON.stringify(pages)), "pages");
         store.put(pageBackgrounds, "pageBackgrounds");
         store.put(zoomLevel, "fitZoomLevel");
-        store.put(zoomLevel, "portraitViewZoom");
+        if (mobileLayout.matches) store.put(zoomLevel, "phoneFullViewZoom");
         store.put(sharedPageSize, "sharedPageSize");
         store.put(currentPage, "currentPage");
     }, 200);
@@ -305,7 +305,7 @@ function loadData() {
         if (e.target.result && e.target.result.length > 0) pages = e.target.result;
         store.get("currentPage").onsuccess = (ev) => {
             if (ev.target.result !== undefined) currentPage = ev.target.result;
-            store.get(mobileLayout.matches ? "portraitViewZoom" : "fitZoomLevel").onsuccess = (evZ) => {
+            store.get(mobileLayout.matches ? "phoneFullViewZoom" : "fitZoomLevel").onsuccess = (evZ) => {
                 if (Number.isFinite(evZ.target.result)) zoomLevel = Math.max(.5,Math.min(5,evZ.target.result));
                 store.get("pageBackgrounds").onsuccess = (evBg) => {
                     const saved = Array.isArray(evBg.target.result) ? evBg.target.result : [];
@@ -372,6 +372,11 @@ function renderBackground() {
     page.style.backgroundPosition = "center";
     page.style.backgroundSize = fit === "stretch" ? "100% 100%" : fit === "tile" ? "auto" : fit;
     page.style.backgroundRepeat = fit === "tile" ? "repeat" : "no-repeat";
+    // The viewport wallpaper and the logical artwork canvas are separate on phones.
+    // Keep the original page's inline background for the desktop and exports.
+    for (const key of ['backgroundColor','backgroundImage','backgroundPosition','backgroundSize','backgroundRepeat']) {
+        pageWrapper.style[key] = page.style[key];
+    }
     wallpaperOptions.querySelectorAll("button").forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.wallpaper === (!bg ? "white" : preset ? preset.id : ""))));
     pageColorPicker.value = bg?.type === "color" ? bg.color : "#ffffff";
     backgroundFit.value = fit;
@@ -679,13 +684,14 @@ function enableDelete(div, index) {
 
 // --- 9. Toolbar Helpers ---
 function updateZoom() {
+    pageWrapper.classList.toggle('phoneWallpaper', mobileLayout.matches);
     const w = pageWrapper.clientWidth, h = pageWrapper.clientHeight;
     if (!w || !h) return;
     const g = viewportPageGeometry(pageGeometry(), w, h);
     page.style.width = `${g.width}px`; page.style.height = `${g.height}px`;
     // Always use a single uniform scale. Include any pre-existing off-page positions in the view.
     const fullW = g.width-g.left, fullH = g.height-g.top;
-    const fit = Math.min(1, w / fullW, h / fullH);
+    const fit = Math.min(mobileLayout.matches ? Infinity : 1, w / fullW, h / fullH);
     viewScale = fit * zoomLevel;
     const stageW = Math.max(w,Math.ceil(fullW*viewScale)), stageH = Math.max(h,Math.ceil(fullH*viewScale));
     pageStage.style.width = `${stageW}px`; pageStage.style.height = `${stageH}px`;
@@ -901,6 +907,7 @@ async function capturePage(transparent, scale) {
             backgroundColor:null, scale, useCORS:true, logging:false,
             onclone(doc) {
                 const clone=doc.getElementById('page');clone.style.transform='none';clone.style.transition='none';clone.style.boxShadow='none';clone.style.left='0';clone.style.top='0';clone.style.overflow='hidden';const stage=doc.getElementById('pageStage');stage.style.width=clone.style.width;stage.style.height=clone.style.height;stage.style.overflow='visible';const wrap=doc.getElementById('pageWrapper');wrap.style.overflow='visible';wrap.style.top='0';wrap.style.left='0';wrap.scrollTop=0;wrap.scrollLeft=0;
+                clone.classList.add('pageExportCopy');
                 if(transparent){clone.style.background='transparent';}
                 clone.querySelectorAll('.deleteBtn,.resizeHandle,.rotateHandle,.rotateLabel').forEach(el=>el.remove());
             }
@@ -956,8 +963,9 @@ pageDownloadGIF.onclick=()=>exportPage('gif');
 // full, zoomed logical page around a hinge that may be outside the viewport.
 function visibleFlipSheet() {
     const wr = pageWrapper.getBoundingClientRect(), pr = page.getBoundingClientRect();
-    const left = Math.max(wr.left, pr.left, 0), top = Math.max(wr.top, pr.top, 0);
-    const right = Math.min(wr.right, pr.right, window.innerWidth), bottom = Math.min(wr.bottom, pr.bottom, window.innerHeight);
+    const phone = mobileLayout.matches;
+    const left = Math.max(wr.left, phone ? wr.left : pr.left, 0), top = Math.max(wr.top, phone ? wr.top : pr.top, 0);
+    const right = Math.min(wr.right, phone ? wr.right : pr.right, window.innerWidth), bottom = Math.min(wr.bottom, phone ? wr.bottom : pr.bottom, window.innerHeight);
     if (right-left < 2 || bottom-top < 2) return null;
     const stage = document.createElement('div'); stage.className = 'pageFlipViewport';
     stage.setAttribute('aria-hidden','true'); stage.inert = true;
@@ -967,6 +975,10 @@ function visibleFlipSheet() {
     copy.querySelectorAll('.deleteBtn,.resizeHandle,.rotateHandle,.rotateLabel').forEach(el=>el.remove());
     copy.querySelectorAll('.selected').forEach(el=>el.classList.remove('selected'));
     Object.assign(copy.style,{position:'absolute',left:`${pr.left-left}px`,top:`${pr.top-top}px`,width:page.style.width,height:page.style.height,transform:`scale(${viewScale})`,transformOrigin:'top left',transition:'none',visibility:'visible',opacity:'1'});
+    if (phone) {
+        for (const key of ['backgroundColor','backgroundImage','backgroundPosition','backgroundSize','backgroundRepeat']) sheet.style[key] = pageWrapper.style[key];
+        copy.style.background = 'transparent';
+    }
     const shade = document.createElement('div'); shade.className = 'pageFlipShade';
     sheet.append(copy,shade); stage.append(sheet); bookContainer.append(stage);
     return {stage,sheet,shade};
@@ -989,6 +1001,7 @@ async function turnBookPage(direction) {
     if (isFlipping || activePageExport || pageGesture || target<0 || target>=pages.length) return;
     isFlipping = true;
     const priorVisibility = page.style.visibility;
+    const priorWallpaperHidden = pageWrapper.classList.contains('flippingWallpaper');
     let outgoing, incoming;
     const oldInert = bookContainer.inert;
     try {
@@ -999,7 +1012,7 @@ async function turnBookPage(direction) {
         const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         if (animate) {
             outgoing = visibleFlipSheet();
-            if (outgoing) {page.style.visibility='hidden'; await animateFlipHalf(outgoing,direction,false);}
+            if (outgoing) {page.style.visibility='hidden'; pageWrapper.classList.add('flippingWallpaper'); await animateFlipHalf(outgoing,direction,false);}
         }
         currentPage=target;
         renderPage();
@@ -1009,12 +1022,13 @@ async function turnBookPage(direction) {
         if (animate) {
             incoming = visibleFlipSheet();
             outgoing?.stage.remove();
-            if (incoming) {page.style.visibility='hidden'; await animateFlipHalf(incoming,direction,true);}
+            if (incoming) {page.style.visibility='hidden'; pageWrapper.classList.add('flippingWallpaper'); await animateFlipHalf(incoming,direction,true);}
         }
         saveData();
     } finally {
         outgoing?.stage.remove(); incoming?.stage.remove();
         page.style.visibility = priorVisibility;
+        pageWrapper.classList.toggle('flippingWallpaper',priorWallpaperHidden);
         bookContainer.inert = oldInert;
         isFlipping=false;
     }
@@ -1137,8 +1151,8 @@ backBtn.onclick = () => {
     setTimeout(() => { coverScreen.style.opacity = "1"; }, 50); 
 };
 
-page.onpointerdown = (e) => {
-    if (e.target === page) {
+pageWrapper.onpointerdown = (e) => {
+    if (e.target === page || e.target === pageStage || e.target === pageWrapper) {
         document.querySelectorAll(".item").forEach(i => i.classList.remove("selected"));
         fontPanel.style.display = "none"; layerPanel.style.display = "none"; selectedItem = null;
     }
@@ -1162,6 +1176,12 @@ window.addEventListener("resize", () => {
     });
 });
 
+if (typeof ResizeObserver === 'function') {
+    const viewportObserver = new ResizeObserver(() => {
+        if (!activePageExport && !pageGesture && !isFlipping) updateZoom();
+    });
+    viewportObserver.observe(pageWrapper);
+}
 document.fonts?.ready.then(()=>{if(!activePageExport&&!pageGesture)updateZoom();});
 
 // --- Touch-Optimized Layering Logic ---
