@@ -32,7 +32,11 @@
                 canvas.style.transform = 'none';
                 return;
             }
-            const width=Number(slide.dataset.width),height=Number(slide.dataset.height);
+            const width=Number(slide.dataset.width);
+            const originalHeight=Number(slide.dataset.height);
+            const height=mobileLayout.matches ? Math.max(originalHeight,Math.ceil(width*16/9)) : originalHeight;
+            // Recompute on rotation/resize; only the wallpaper area grows, not the objects.
+            slide.firstElementChild.style.height = `${height}px`;
             const factor = Math.min(stage.clientWidth / width, stage.clientHeight / height);
             slide.style.width = `${width * factor}px`;
             slide.style.height = `${height * factor}px`;
@@ -44,7 +48,7 @@
         slide.className = 'presentationSlide';
         const canvas = document.createElement('div');
         canvas.className = 'presentationCanvas';
-        const g = data.cover ? {width:referenceWidth,height:referenceHeight,left:0,top:0} : pageGeometry(data.items);
+        const g = data.cover ? {width:referenceWidth,height:referenceHeight,left:0,top:0} : pageGeometry(data.items, false);
         const width=g.width-g.left,height=g.height-g.top;
         slide.dataset.width=width;slide.dataset.height=height;
         canvas.style.width = `${width}px`;

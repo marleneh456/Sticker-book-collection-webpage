@@ -49,7 +49,9 @@ function getBasePageSize() {
     const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
     return w <= 1000 ? {width:1280,height:720} : {width:w,height:h};
 }
-function pageGeometry(items = pages[currentPage] || []) {
+// Portrait is a local view geometry, not a change to the synced desktop page size.
+// Extend the wallpaper downwards so every existing sticker keeps its coordinates.
+function pageGeometry(items = pages[currentPage] || [], portrait = mobileLayout.matches) {
     const base = getBasePageSize();
     let right = base.width, bottom = base.height, left = 0, top = 0;
     for (const item of items) {
@@ -61,6 +63,11 @@ function pageGeometry(items = pages[currentPage] || []) {
         const cx = item.x+w/2, cy = item.y+h/2;
         right = Math.max(right, cx+bw/2); bottom = Math.max(bottom, cy+bh/2);
         left = Math.min(left, cx-bw/2); top = Math.min(top, cy-bh/2);
+    }
+    if (portrait) {
+        // A 9:16 minimum page shape on phones, expanding further for tall content.
+        // Include rotated and off-page objects in the bounds without shrinking them.
+        bottom = Math.max(bottom, Math.floor(top) + Math.ceil((Math.ceil(right) - Math.floor(left)) * 16 / 9));
     }
     return {width:Math.ceil(right),height:Math.ceil(bottom),left:Math.floor(left),top:Math.floor(top)};
 }
@@ -1006,9 +1013,10 @@ async function turnBookPage(direction) {
         }
         currentPage=target;
         renderPage();
-        // Each new page starts centered in its own scrollable viewport. Zoom is unchanged.
+        // A portrait page opens at the top where the original artwork begins.
+        // Keep the user's zoom; desktop retains its original centered navigation.
         pageWrapper.scrollLeft = Math.max(0,(pageWrapper.scrollWidth-pageWrapper.clientWidth)/2);
-        pageWrapper.scrollTop = Math.max(0,(pageWrapper.scrollHeight-pageWrapper.clientHeight)/2);
+        pageWrapper.scrollTop = mobileLayout.matches ? 0 : Math.max(0,(pageWrapper.scrollHeight-pageWrapper.clientHeight)/2);
         if (animate) {
             incoming = visibleFlipSheet();
             outgoing?.stage.remove();
