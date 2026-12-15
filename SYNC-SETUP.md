@@ -32,3 +32,9 @@ Before updating, download a local backup from the laptop (the device that shows 
 Legacy snapshots without page dimensions remain readable. Before setting the laptop dimensions, small screens use a 1280 × 720 reference plus the saved content bounds; this is an estimate, not a reconstruction of the original desktop dimensions. The shared laptop dimensions become the common reference once synced. Existing off-page objects are included in the fitted view based on their size and rotation. A smaller phone cannot show a full desktop-size page at the original physical size, so zoom in for details. View zoom and scroll remain local. Older website versions do not understand shared dimensions; update both devices before syncing. The update does not repair an image that was absent from the synchronized data.
 
 Layout verification for this update: isolated Chromium desktop and iPhone-sized viewport tests with simulated IndexedDB, shared snapshot application, fit, scrolling, orientation and unchanged saved positions passed. Direct browser navigation was blocked; live GitHub Pages, actual iPhone Safari, and full PNG/GIF exports were not verified for this revision.
+
+## Mobile readability update
+
+On a portrait phone, the first visit after this update starts at 150% of Fit Page. Use the always-visible minus, plus, and Fit Page buttons to zoom or see the entire page. Swipe the blank page area to scroll when zoomed in. Zoom is saved locally and never changes synced sticker sizes or positions. The selected item handles maintain a readable screen size, and the mobile text menu includes the layer controls to avoid overlapping panels. The cover buttons match the title font size; Presentation Mode uses a responsive full-screen cover, while book pages retain their original layout and aspect ratio.
+
+No new repository or access token is required. Back up the book before replacing the public site files; then refresh and reconnect on both devices.

@@ -35,7 +35,9 @@ menuToggle.onclick = () => {
 // --- 2. App State ---
 let pages = [[]];
 let pageBackgrounds = [null];
-let zoomLevel = 1.0; // relative to Fit Page, not raw CSS scale
+const mobileLayout = window.matchMedia('(max-width: 1000px) and (pointer: coarse), (max-width: 600px)');
+const defaultViewZoom = () => mobileLayout.matches && window.innerHeight > window.innerWidth ? 1.5 : 1;
+let zoomLevel = defaultViewZoom(); // relative to Fit Page, not raw CSS scale
 let sharedPageSize = null;
 let viewScale = 1;
 const imageRatios = new Map();
@@ -46,12 +48,6 @@ function getBasePageSize() {
     if (sharedPageSize) return sharedPageSize;
     const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
     return w <= 1000 ? {width:1280,height:720} : {width:w,height:h};
-}
-function getPreferredMobileZoom() {
-    const w = window.innerWidth || document.documentElement.clientWidth || 0;
-    const h = window.innerHeight || document.documentElement.clientHeight || 0;
-    if (w > 700) return 1;
-    return w > h ? 1.2 : 1.65;
 }
 function pageGeometry(items = pages[currentPage] || []) {
     const base = getBasePageSize();
@@ -240,8 +236,8 @@ function enableFloatingPanel(panel) {
         resizeHandle.setPointerCapture(event.pointerId);
 
         const resizePanel = (moveEvent) => {
-            const minimumWidth = window.matchMedia("(max-width: 1300px) and (max-height: 2700px)").matches ? 98 : 180;
-            const minimumHeight = window.matchMedia("(max-width: 1300px) and (max-height: 2700px)").matches ? 80 : 100;
+            const minimumWidth = mobileLayout.matches ? 210 : 180;
+            const minimumHeight = mobileLayout.matches ? 150 : 100;
             const availableWidth = containerRect.right - panelRect.left;
             const availableHeight = containerRect.bottom - panelRect.top;
 
@@ -283,6 +279,7 @@ function saveData() {
         store.put(JSON.parse(JSON.stringify(pages)), "pages");
         store.put(pageBackgrounds, "pageBackgrounds");
         store.put(zoomLevel, "fitZoomLevel");
+        store.put(zoomLevel, "readableViewZoom");
         store.put(sharedPageSize, "sharedPageSize");
         store.put(currentPage, "currentPage");
     }, 200);
@@ -298,10 +295,8 @@ function loadData() {
         if (e.target.result && e.target.result.length > 0) pages = e.target.result;
         store.get("currentPage").onsuccess = (ev) => {
             if (ev.target.result !== undefined) currentPage = ev.target.result;
-            store.get("fitZoomLevel").onsuccess = (evZ) => {
+            store.get(mobileLayout.matches ? "readableViewZoom" : "fitZoomLevel").onsuccess = (evZ) => {
                 if (Number.isFinite(evZ.target.result)) zoomLevel = Math.max(.5,Math.min(5,evZ.target.result));
-                else zoomLevel = getPreferredMobileZoom();
-                if ((window.innerWidth || document.documentElement.clientWidth || 0) <= 700 && zoomLevel <= 1.01) zoomLevel = getPreferredMobileZoom();
                 store.get("pageBackgrounds").onsuccess = (evBg) => {
                     const saved = Array.isArray(evBg.target.result) ? evBg.target.result : [];
                     pageBackgrounds = pages.map((_, i) => saved[i] || null);
@@ -417,6 +412,9 @@ uploadBackground.onchange = async e => {
 
 // --- 5. Core Rendering ---
 function renderPage() {
+    if (selectedItem !== null && !pages[currentPage]?.[selectedItem]) {
+        selectedItem = null; fontPanel.style.display = 'none'; layerPanel.style.display = 'none';
+    }
     page.innerHTML = "";
     prepareImageRatios();
     if (!pages[currentPage]) pages[currentPage] = [];
@@ -526,6 +524,14 @@ textEditBox.oninput = () => {
 };
 
 // --- 8. Selection & Interactions ---
+function updateSelectionPanels() {
+    const item = pages[currentPage]?.[selectedItem];
+    if (!item) return;
+    if (item.type === 'text' && mobileLayout.matches) layerPanel.style.display = 'none';
+    for (const panel of [fontPanel, layerPanel]) {
+        if (panel.style.display === 'block') keepFloatingPanelInsideScreen(panel);
+    }
+}
 function selectItem(index, div) {
     document.querySelectorAll(".item").forEach(i => i.classList.remove("selected"));
     div.classList.add("selected");
@@ -545,6 +551,7 @@ function selectItem(index, div) {
         shadowBColorPicker.value = item.shadowB || "#00d4ff";
         shadowCColorPicker.value = item.shadowC || "#15a033";
     } else { fontPanel.style.display = "none"; }
+    updateSelectionPanels();
 }
 
 function enableDrag(div, index) {
@@ -678,10 +685,32 @@ function updateZoom() {
     page.style.transform = '';
     zoomLabel.textContent = Math.round(zoomLevel * 100) + "%";
     zoomLabel.title = 'Zoom relative to Fit Page';
+    document.getElementById('mobileZoomLabel').textContent = zoomLabel.textContent;
+    // Screen-sized controls: do not modify any saved image or font sizes.
+    page.style.setProperty('--screen-handle', `${32/viewScale}px`);
+    page.style.setProperty('--screen-handle-mark', `${18/viewScale}px`);
+    page.style.setProperty('--screen-handle-gap', `${4/viewScale}px`);
+    page.style.setProperty('--screen-handle-font', `${16/viewScale}px`);
+    page.style.setProperty('--screen-label-font', `${12/viewScale}px`);
 }
 function fitPage() { zoomLevel = 1; updateZoom(); pageWrapper.scrollTo(0,0); saveData(); }
-zoomInBtn.onclick = () => { zoomLevel = Math.min(zoomLevel * 1.25, 5); updateZoom(); saveData(); };
-zoomOutBtn.onclick = () => { zoomLevel = Math.max(zoomLevel / 1.25, .5); updateZoom(); saveData(); };
+function changeViewZoom(multiplier) {
+    const old = viewScale;
+    const wr = pageWrapper.getBoundingClientRect(), pr = page.getBoundingClientRect();
+    const centerX = (wr.left + wr.width / 2 - pr.left) / old;
+    const centerY = (wr.top + wr.height / 2 - pr.top) / old;
+    zoomLevel = Math.max(.5, Math.min(5, zoomLevel * multiplier));
+    updateZoom();
+    const now = page.getBoundingClientRect();
+    pageWrapper.scrollLeft += now.left + centerX * viewScale - (wr.left + wr.width / 2);
+    pageWrapper.scrollTop += now.top + centerY * viewScale - (wr.top + wr.height / 2);
+    saveData();
+}
+zoomInBtn.onclick = () => changeViewZoom(1.25);
+zoomOutBtn.onclick = () => changeViewZoom(.8);
+document.getElementById('mobileZoomIn').onclick = zoomInBtn.onclick;
+document.getElementById('mobileZoomOut').onclick = zoomOutBtn.onclick;
+document.getElementById('mobileFit').onclick = fitPage;
 document.getElementById('fitPageBtn').onclick = fitPage;
 document.getElementById('sharePageSizeBtn').onclick = () => {
     if (!db || syncBookLoaded < 2 || syncBookFailed) {alert('Wait for your saved book to load.');return;}
@@ -929,13 +958,13 @@ pageDownloadGIF.onclick=()=>exportPage('gif');
 leftArrow.onclick = () => {
     if(isFlipping || currentPage <= 0) return;
     isFlipping = true; page.classList.add("flipping-prev");
-    setTimeout(() => { currentPage--; renderPage(); page.classList.remove("flipping-prev"); isFlipping = false; saveData(); }, 600);
+    setTimeout(() => { currentPage--; selectedItem=null; fontPanel.style.display=layerPanel.style.display="none"; renderPage(); page.classList.remove("flipping-prev"); isFlipping = false; saveData(); }, 600);
 };
 
 rightArrow.onclick = () => {
     if(isFlipping || currentPage >= pages.length - 1) return;
     isFlipping = true; page.classList.add("flipping-next");
-    setTimeout(() => { currentPage++; renderPage(); page.classList.remove("flipping-next"); isFlipping = false; saveData(); }, 600);
+    setTimeout(() => { currentPage++; selectedItem=null; fontPanel.style.display=layerPanel.style.display="none"; renderPage(); page.classList.remove("flipping-next"); isFlipping = false; saveData(); }, 600);
 };
 
 addPageBtn.onclick = () => { pages.push([]); pageBackgrounds.push(null); currentPage = pages.length - 1; renderPage(); saveData(); };
@@ -1064,12 +1093,14 @@ page.onpointerdown = (e) => {
 [fontPanel, layerPanel].forEach((panel) => {
     loadFloatingPanelState(panel);
     enableFloatingPanel(panel);
+    panel.querySelector('.panelClose').addEventListener('click', () => {panel.style.display = 'none';});
 });
 
 window.addEventListener("resize", () => {
     if (!activePageExport && !pageGesture) updateZoom();
+    if (mobileLayout.matches && selectedItem !== null && pages[currentPage]?.[selectedItem]?.type === "text") layerPanel.style.display = "none";
     [fontPanel, layerPanel].forEach((panel) => {
-        if (panel.style.display !== "none") {
+        if (panel.style.display === "block") {
             keepFloatingPanelInsideScreen(panel);
             saveFloatingPanelState(panel);
         }
@@ -1098,7 +1129,9 @@ const handleLayerChange = (action) => {
 
 [
     { btn: frontBtn, action: "front" },
-    { btn: backBtnLayer, action: "back" }
+    { btn: backBtnLayer, action: "back" },
+    { btn: document.getElementById("textFrontBtn"), action: "front" },
+    { btn: document.getElementById("textBackBtn"), action: "back" }
     
 ].forEach(({ btn, action }) => {
     btn.onpointerdown = (e) => {

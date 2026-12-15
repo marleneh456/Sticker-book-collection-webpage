@@ -773,143 +773,94 @@ html, body{
   #uploadSticker { max-width:46vw; }
 }
 
-
-/* Mobile readability and cover sizing fixes */
-.coverContent h1 { margin: 0 0 18px; font-size: clamp(34px, 5vw, 50px); line-height: 1.1; }
-#openBookBtn, .coverSync {
-    display:block;
-    width:min(100%, 320px);
-    min-height:56px;
-    margin:14px auto 0;
-    padding:14px 18px;
-    border-radius:12px;
-    font-size: clamp(18px, 3vw, 24px);
-    font-weight:700;
+/* Readable controls independent of the saved page scale. */
+#mobileViewTools, #mobileTextLayers { display:none; }
+.coverContent { --cover-title-size: clamp(20px, 3.6vw, 30px); }
+.coverContent h1 { font-size:var(--cover-title-size); line-height:1.2; margin:0 0 16px; }
+.coverContent #openBookBtn, .coverContent .coverSync {
+  display:block; width:100%; min-height:44px; margin:10px 0 0;
+  padding:10px 12px; font:700 var(--cover-title-size)/1.15 Arial,sans-serif;
+  border-radius:7px; border:1px solid #ffffffaa; white-space:nowrap;
 }
-.coverSync { background:#4c5eff; color:white; }
-
-@media (max-width: 700px) {
-    #coverScreen { padding: 18px 12px 140px; overflow-y: auto; align-items: flex-start; }
-    .presentationLaunch { top: 14px; left: 14px; padding: 12px 16px; font-size: 18px; max-width: calc(100vw - 28px); }
-    .coverContent {
-        width: min(92vw, 420px);
-        margin: 120px auto 0;
-        padding: 26px 18px 22px;
-        border-radius: 18px;
-    }
-    .coverContent h1 { font-size: clamp(34px, 8vw, 46px); }
-    #openBookBtn, .coverSync {
-        width: 100%;
-        min-height: 62px;
-        font-size: clamp(22px, 7vw, 30px);
-    }
-    .coverDownloadControls {
-        position: static;
-        transform: none;
-        width: 100%;
-        max-width: none;
-        margin-top: 18px;
-    }
-    .coverImageActions { flex-direction: column; }
-    #downloadCoverBtn, .coverUploadLabel, #resetCoverBtn {
-        width: 100%;
-        min-height: 52px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 18px;
-    }
-
-    .menu-toggle {
-        width: 64px;
-        height: 64px;
-        border-width: 7px;
-        top: 10px;
-    }
-    .bar { width: 28px; height: 5px; }
-    .bar1 { transform: translateY(-7px); }
-    .bar2 { transform: translateY(7px); }
-
-    #topBarContent {
-        margin-top: 86px;
-        padding: 10px 8px 12px;
-        background: rgba(255,255,255,.96);
-        border-radius: 14px;
-        max-width: min(96vw, 720px);
-        margin-left: auto;
-        margin-right: auto;
-        box-shadow: 0 8px 26px rgba(0,0,0,.12);
-    }
-    .topBar button {
-        width: 142px;
-        min-height: 40px;
-        height: auto;
-        margin: 4px;
-        font-size: 13px;
-        padding: 8px 10px;
-    }
-    #pageNumber {
-        width: 150px;
-        margin: 10px auto;
-        padding: 9px 0;
-        font-size: 14px;
-    }
-    #zoomLabel {
-        width: 78px;
-        height: 40px;
-        line-height: 40px;
-        font-size: 14px;
-    }
-    .nav-arrow {
-        font-size: 34px;
-        padding: 12px 10px;
-        background: rgba(255,255,255,.92);
-        border-radius: 8px;
-    }
-    #leftArrow { left: 4px; }
-    #rightArrow { right: 4px; }
-
-    #fontPanel, #layerPanel {
-        width: min(230px, 62vw);
-        right: 10px;
-        padding: 12px;
-        border-radius: 12px;
-        font-size: 14px;
-        z-index: 25;
-    }
-    #fontPanel { top: 90px; }
-    #layerPanel { top: 420px; }
-    #textEditBox, #fontSelect, #effectSelect, #colorPicker,
-    #shadowAColorPicker, #shadowBColorPicker, #shadowCColorPicker,
-    #neonColorPicker {
-        width: 100%;
-        font-size: 16px;
-        min-height: 40px;
-    }
-    #textEditBox { min-height: 74px; }
-    #layerPanel button { min-height: 40px; font-size: 15px; }
-
-    .uploadArea {
-        left: 0;
-        right: 0;
-        bottom: max(12px, env(safe-area-inset-bottom));
-        padding: 0 12px;
-    }
-    #uploadSticker {
-        width: min(100%, 420px);
-        max-width: 100%;
-        font-size: 16px;
-        padding: 12px;
-    }
-    #downloadPageBtn {
-        min-height: 50px;
-        font-size: 16px;
-        padding: 12px 20px;
-    }
+.coverContent #openBookBtn { background:#f5f5f5; color:#171717; }
+.coverContent .coverSync { background:#4c5eff; color:#fff; }
+.presentationCoverTitle { width:max-content; max-width:86%; min-width:min(240px,82%); min-height:0; padding:clamp(24px,5vw,44px); }
+.presentationCoverTitle h1 { font:bold clamp(22px,4vw,36px)/1.2 Arial,sans-serif; overflow-wrap:anywhere; }
+.panelClose { position:absolute; right:6px; top:4px; z-index:5; border:0; background:transparent; color:white; font:bold 20px Arial,sans-serif; width:32px; height:30px; cursor:pointer; }
+.panelDragHandle { padding-right:32px; padding-left:32px; }
+@media (max-width:1000px) and (pointer:coarse), (max-width:600px) {
+  html,body { font-size:16px; }
+  #coverScreen { height:100dvh; padding:68px 12px 16px; overflow:auto; flex-direction:column; justify-content:center; }
+  .coverContent { --cover-title-size:clamp(19px,5.1vw,24px); width:min(300px,calc(100vw - 40px)); padding:24px; flex-shrink:0; }
+  .coverContent h1 { white-space:normal; }
+  .coverDownloadControls { position:static; transform:none; width:100%; max-width:none; margin-top:20px; }
+  #downloadCoverBtn { width:100%; min-height:44px; font-size:16px; padding:10px; }
+  .coverImageActions { flex-wrap:wrap; }
+  .coverUploadLabel,#resetCoverBtn { font-size:14px; min-height:40px; display:flex; align-items:center; }
+  #resetCoverBtn[hidden] { display:none; }
+  .presentationLaunch { top:12px; left:12px; min-height:44px; padding:10px 12px; font-size:14px; }
+  .presentationCoverTitle { padding:28px 20px; min-width:min(250px,84%); }
+  .presentationCoverTitle h1 { font-size:clamp(22px,5.6vw,30px); }
+  .presentationEdgeArrow { width:44px; height:64px; }
+  .presentationEdgeArrow svg { width:32px; height:32px; }
+  #mobileViewTools { display:flex; position:absolute; z-index:115; top:66px; left:50%; transform:translateX(-50%); align-items:center; gap:5px; padding:4px; border-radius:8px; background:#ffffffee; box-shadow:0 2px 8px #0002; white-space:nowrap; }
+  #mobileViewTools button { min-width:40px; min-height:40px; padding:6px 10px; border:0; border-radius:5px; background:#4c5eff; color:white; font:bold 15px Arial,sans-serif; touch-action:manipulation; }
+  #mobileZoomLabel { min-width:52px; text-align:center; font:700 14px Arial,sans-serif; }
+  #pageWrapper { top:118px; bottom:112px; height:auto; }
+  .topBar { pointer-events:none; z-index:116; }
+  .topBar .menu-toggle,.topBar:not(.collapsed) #topBarContent { pointer-events:auto; }
+  #topBarContent { margin-top:58px; padding:8px 4px; max-height: min(65dvh,500px); overflow:auto; background:#fffffff5; }
+  .topBar.collapsed #topBarContent { padding:0; }
+  .topBar button { width:auto; min-width:105px; min-height:42px; height:auto; font:700 14px/1.2 Arial,sans-serif; padding:7px 10px; margin:4px 2px; opacity:1; border-radius:5px; }
+  #pageNumber { font-size:14px; margin:6px auto; }
+  #zoomLabel { font-size:14px; height:36px; line-height:36px; }
+  #zoomInBtn,#zoomOutBtn { margin-top:0; min-width:44px; font-size:18px; }
+  #fitPageBtn { font-size:14px; }
+  #backgroundBtn { min-height:42px; font-size:13px; padding:8px 10px; }
+  #fontPanel,#layerPanel { width:min(250px,calc(100vw - 20px)); min-width:min(210px,calc(100vw - 20px)); max-width:calc(100vw - 16px); min-height:150px; max-height:min(66dvh,calc(100dvh - 20px)); right:10px; top:120px; padding:0; border-radius:10px; opacity:1; z-index:125; font:14px/1.3 Arial,sans-serif; touch-action:auto; flex-direction:column; }
+  #fontPanel[style*="display: block"],#layerPanel[style*="display: block"] { display:flex !important; }
+  #fontPanel { height: min(440px, 60dvh); }
+  #layerPanel { height:170px; }
+  .panelDragHandle { width:100%; margin:0; min-height:40px; padding:11px 35px; font-size:14px; flex-shrink:0; }
+  .panelClose { width:36px; height:34px; top:3px; right:3px; }
+  .panelContent { height:auto; flex:1; min-height:0; padding:10px 12px 24px; overflow:auto; touch-action:pan-y; }
+  .panelResizeHandle { width:32px; height:32px; right:0; bottom:0; background:#fffffff0; border-radius:5px; }
+  .panelResizeHandle::before { width:13px; height:13px; right:4px; bottom:4px; }
+  #textEditBox,#fontSelect,#effectSelect,#colorPicker,#neonColorPicker,#shadowAColorPicker,#shadowBColorPicker,#shadowCColorPicker { width:100%; min-height:40px; font-size:16px; margin-top:6px; }
+  #textEditBox { min-height:70px; padding:8px; }
+  .effect-extra label { font-size:14px; }
+  #layerPanel button:not(.panelClose), #mobileTextLayers button { min-height:40px; font-size:14px; }
+  #layerPanel .panelClose { width:36px; padding:0; margin:0; }
+  #mobileTextLayers { display:block; margin-top:12px; }
+  #mobileTextLayers > div { display:flex; gap:6px; margin-top:6px; }
+  #mobileTextLayers button { flex:1; padding:6px 4px; }
+  .item.selected { outline:2px solid #6554ff; outline-offset:0; }
+  .item .deleteBtn,.item .resizeHandle,.item .rotateHandle { width:var(--screen-handle,32px); height:var(--screen-handle,32px); background:transparent; border:0; padding:0; font-size:0; touch-action:none; }
+  .item .deleteBtn { top:calc(-1 * var(--screen-handle)); right:calc(-.5 * var(--screen-handle)); }
+  .item .resizeHandle { bottom:calc(-.5 * var(--screen-handle)); right:calc(-.5 * var(--screen-handle)); }
+  .item .rotateHandle { top:calc(-1 * var(--screen-handle)); left:50%; }
+  .item .deleteBtn::before,.item .resizeHandle::before,.item .rotateHandle::before { content:''; position:absolute; inset:50% auto auto 50%; transform:translate(-50%,-50%); width:var(--screen-handle-mark,18px); height:var(--screen-handle-mark,18px); box-shadow:0 0 0 calc(.07 * var(--screen-handle)) white; }
+  .item .deleteBtn::before { content:'×'; background:#e92834; border-radius:50%; font:bold var(--screen-handle-font)/1 Arial,sans-serif; display:grid; place-items:center; color:white; }
+  .item .resizeHandle::before { background:#6554ff; border-radius:2px; }
+  .item .rotateHandle::before { background:#f0a321; border-radius:50%; }
+  .item .rotateLabel { font-size:var(--screen-label-font,12px); top:calc(-1.65 * var(--screen-handle)); padding:0; line-height:1.2; }
+  .nav-arrow { font-size:24px; padding:6px; min-width:36px; min-height:44px; background:#ffffffb5; border-radius:5px; }
+  #leftArrow { left:2px; } #rightArrow { right:2px; }
+  #uploadSticker { font-size:14px; width:min(92vw,400px); }
+  #downloadPageBtn { font-size:14px; min-height:42px; }
 }
-
-@media (max-width: 700px) and (orientation: landscape) {
-    #coverScreen { padding-bottom: 90px; }
-    .coverContent { margin-top: 90px; }
-    #openBookBtn, .coverSync { min-height: 54px; font-size: 20px; }
+@media (max-width:1000px) and (orientation:landscape) and (max-height:500px) and (pointer:coarse) {
+  #coverScreen { justify-content:flex-start; padding-top:62px; }
+  .coverContent { padding:12px 20px; width:min(330px,80vw); }
+  .coverContent h1 { margin-bottom:8px; }
+  .coverContent #openBookBtn,.coverContent .coverSync { margin-top:6px; min-height:40px; padding:6px; }
+  .coverDownloadControls { margin-top:10px; }
+  #mobileViewTools { top:57px; }
+  #pageWrapper { top:105px; bottom:64px; }
 }
+/* Keep the original cover download area below its title panel on taller phones. */
+@media (min-height:601px) and (max-width:1000px) and (pointer:coarse), (min-height:601px) and (max-width:600px) {
+  #coverScreen { padding:0 12px; }
+  .coverDownloadControls { position:absolute; top:calc(100% + 22px); left:50%; transform:translateX(-50%); width:100%; margin-top:0; }
+}
+#layerPanel .panelClose { width:32px; height:30px; margin:0; padding:0; font:bold 20px Arial,sans-serif; }

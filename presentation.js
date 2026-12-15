@@ -12,7 +12,7 @@
     const coverLaunch = document.getElementById('presentCoverBtn');
     const bookLaunch = document.getElementById('presentBookBtn');
     let active = false, index = -1, slides = [], animations = [], busy = false;
-    let generation = 0, idleTimer, returnFocus, referenceWidth, referenceHeight, coverPanelSize;
+    let generation = 0, idleTimer, returnFocus, referenceWidth, referenceHeight;
     let ownsFullscreen = false;
     function showControls() {
         if (!active) return;
@@ -23,6 +23,15 @@
     function sizeSlides() {
         if (!active) return;
         stage.querySelectorAll('.presentationSlide').forEach(slide => {
+            if (slide.classList.contains('presentationCoverSlide')) {
+                // A cover has no saved sticker coordinates; render at the actual display size.
+                // Do not scale its title down with the laptop page canvas.
+                const canvas = slide.firstElementChild;
+                slide.style.width = canvas.style.width = `${stage.clientWidth}px`;
+                slide.style.height = canvas.style.height = `${stage.clientHeight}px`;
+                canvas.style.transform = 'none';
+                return;
+            }
             const width=Number(slide.dataset.width),height=Number(slide.dataset.height);
             const factor = Math.min(stage.clientWidth / width, stage.clientHeight / height);
             slide.style.width = `${width * factor}px`;
@@ -43,9 +52,10 @@
         slide.append(canvas);
         if (data.cover) {
             canvas.classList.add('presentationCoverCanvas');
+            slide.classList.add('presentationCoverSlide');
             canvas.style.backgroundImage = `url("${data.src}")`;
             const panel = document.createElement('div'); panel.className = 'presentationCoverTitle';
-            if (coverPanelSize) { panel.style.width = `${coverPanelSize.width}px`; panel.style.height = `${coverPanelSize.height}px`; }
+
             const title = document.createElement('h1'); title.textContent = data.title;
             panel.append(title); canvas.append(panel);
         } else {
@@ -138,16 +148,6 @@
         referenceWidth = base.width;
         referenceHeight = base.height;
         const panel = coverScreen.querySelector('.coverContent');
-        if (panel.offsetWidth && panel.offsetHeight) {
-            const sw = coverScreen.clientWidth || referenceWidth || panel.offsetWidth;
-            const sh = coverScreen.clientHeight || referenceHeight || panel.offsetHeight;
-            const widthRatio = Math.min(0.92, panel.offsetWidth / sw);
-            const heightRatio = Math.min(0.86, panel.offsetHeight / sh);
-            coverPanelSize = {
-                width: Math.round(referenceWidth * widthRatio),
-                height: Math.round(referenceHeight * heightRatio)
-            };
-        }
         slides = [{cover:true,src:customCoverURL || defaultCoverURL,title:panel.querySelector('h1').textContent.trim()},
             ...pages.map((items,i) => ({items:items.map(item => ({...item})),background:pageBackgrounds[i] ? {...pageBackgrounds[i]} : null}))];
         index = -1; active = true; busy = false; ownsFullscreen = false;
