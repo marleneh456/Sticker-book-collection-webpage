@@ -2,6 +2,9 @@
 
 // --- 1. IndexedDB System ---
 let db;
+let syncBookResolve; const syncBookReady=new Promise(resolve=>syncBookResolve=resolve);
+let syncBookLoaded=0; function syncBookPart(){if(++syncBookLoaded>=2)syncBookResolve();}
+let syncBookFailed=false; function syncBookError(){syncBookFailed=true;syncBookResolve();}
 const request = indexedDB.open("StickerBookDB", 30); 
 
 request.onupgradeneeded = (e) => {
@@ -11,6 +14,7 @@ request.onupgradeneeded = (e) => {
     }
 };
 
+request.onerror = syncBookError; request.onblocked=syncBookError;
 request.onsuccess = (e) => {
     db = e.target.result;
     loadData();
@@ -242,6 +246,7 @@ function saveData() {
 function loadData() {
     if (!db) return;
     const tx = db.transaction("bookData", "readonly");
+    tx.onerror=tx.onabort=syncBookError;
     const store = tx.objectStore("bookData");
     
     store.get("pages").onsuccess = (e) => {
@@ -254,7 +259,7 @@ function loadData() {
                     const saved = Array.isArray(evBg.target.result) ? evBg.target.result : [];
                     pageBackgrounds = pages.map((_, i) => saved[i] || null);
                     currentPage = Math.max(0, Math.min(currentPage, pages.length - 1));
-                    renderPage();
+                    renderPage(); syncBookPart();
                 };
             };
         };
@@ -384,7 +389,7 @@ function renderPage() {
 
         if (item.type === "sticker") {
             div.style.width = item.size + "px";
-            div.innerHTML = `<img src="${item.src}" style="width:100%;height:100%;pointer-events:none;">
+            div.innerHTML = `<img style="width:100%;height:100%;pointer-events:none;">
                              <button class="deleteBtn">x</button>
                              <div class="resizeHandle"></div>
                              <div class="rotateHandle"></div>
@@ -397,13 +402,15 @@ function renderPage() {
             applyEffectStyles(div, item);
             
             // Fix: Enforce the font-family directly inline on the span to guarantee html2canvas reads it
-            div.innerHTML = `<span class="textContent" style="font-family: ${item.font};">${item.text}</span>
+            div.innerHTML = `<span class="textContent"></span>
                              <button class="deleteBtn">x</button>
                              <div class="resizeHandle"></div>
                              <div class="rotateHandle"></div>
                              <div class="rotateLabel" style="transform:translateX(-50%) rotate(${-(item.rotation || 0)}deg);">${displayRot}&#176;</div>`;
         }
 
+        if(item.type === "sticker") div.querySelector("img").src=item.src;
+        else {const span=div.querySelector(".textContent");span.style.fontFamily=item.font;span.innerText=item.text;}
         page.appendChild(div);
         enableDrag(div, index);
         enableResize(div, index);
@@ -896,8 +903,9 @@ function loadCoverImage(url) {
 function loadSavedCover() {
     const revision = coverRevision;
     const req = db.transaction("bookData", "readonly").objectStore("bookData").get("customCoverURL");
+    req.onerror=syncBookError;
     req.onsuccess = () => {
-        if (coverRevision === revision) {customCoverURL = req.result || null; renderCover();}
+        if (coverRevision === revision) {customCoverURL = req.result || null; renderCover();} syncBookPart();
     };
 }
 function persistCover() {
@@ -1027,3 +1035,27 @@ const handleLayerChange = (action) => {
         handleLayerChange(action);
     };
 });
+
+// Sync only book content; current page, zoom, and floating panel positions stay device-specific.
+window.syncAdapter={
+ id:'sticker-book',
+ async snapshot(){await syncBookReady; if(!db||syncBookFailed)throw Error('Sticker Book storage is unavailable. Reload the website before syncing.');return JSON.parse(JSON.stringify({pages,pageBackgrounds,customCoverURL}));},
+ validate(d){
+   const src=s=>typeof s==='string'&&/^data:image\/(?:png|jpeg|webp|gif|bmp|avif);base64,[a-z0-9+/=\s]+$/i.test(s);
+   if(!d||!Array.isArray(d.pages)||!d.pages.length||!Array.isArray(d.pageBackgrounds)||d.pageBackgrounds.length!==d.pages.length||(d.customCoverURL!==null&&!src(d.customCoverURL)))throw Error('Invalid sticker book snapshot.');
+   for(const p of d.pages){if(!Array.isArray(p))throw Error('Invalid sticker page.');for(const i of p){if(!i||!['sticker','text'].includes(i.type)||![i.x,i.y,i.size,i.rotation??0].every(Number.isFinite)||i.size<=0||(i.type==='sticker'?!src(i.src):typeof i.text!=='string'||typeof i.font!=='string'))throw Error('Invalid sticker or text item.');}}
+   for(const b of d.pageBackgrounds){if(b===null)continue;if(!b||!['preset','upload','color'].includes(b.type)||b.type==='upload'&&!src(b.src)||b.type==='preset'&&!wallpaperPresets.some(p=>p.id===b.id)||b.type==='color'&&!/^#[0-9a-f]{6}$/i.test(b.color))throw Error('Invalid page background.');}
+ },
+ empty(d){return d.pages.length===1&&d.pages[0].length===0&&d.pageBackgrounds[0]===null&&d.customCoverURL===null;},
+ interacting(){return isFlipping||pageExportDialog.open||selectedItem!==null||document.activeElement===textEditBox||document.querySelector('#presentationScreen:not([hidden])')!==null;},
+ async apply(d,expected,canonical){
+   this.validate(d);await syncBookReady;if(canonical(await this.snapshot())!==expected)throw Error('Local book changed during sync.');
+   // Stop pending writes, prevent new pointer interaction during the short atomic transaction.
+   clearTimeout(saveTimeout);const surfaces=[coverScreen,bookContainer];const old=surfaces.map(el=>el.inert);surfaces.forEach(el=>el.inert=true);
+   const index=Math.min(currentPage,d.pages.length-1);
+   try{
+     await new Promise((resolve,reject)=>{const tx=db.transaction('bookData','readwrite'),s=tx.objectStore('bookData');s.put(d.pages,'pages');s.put(d.pageBackgrounds,'pageBackgrounds');s.put(d.customCoverURL,'customCoverURL');s.put(index,'currentPage');s.put(zoomLevel,'zoomLevel');tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(Error('Could not save downloaded book to this device.'));});
+     pages=d.pages;pageBackgrounds=d.pageBackgrounds;customCoverURL=d.customCoverURL;++coverRevision;currentPage=index;selectedItem=null;layerPanel.style.display='none';fontPanel.style.display='none';renderCover();renderPage();
+   }finally{surfaces.forEach((el,i)=>el.inert=old[i]);}
+ }
+};
