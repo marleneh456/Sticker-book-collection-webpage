@@ -32,15 +32,21 @@
                 canvas.style.transform = 'none';
                 return;
             }
-            const width=Number(slide.dataset.width);
-            const originalHeight=Number(slide.dataset.height);
-            const height=mobileLayout.matches ? Math.max(originalHeight,Math.ceil(width*16/9)) : originalHeight;
-            // Recompute on rotation/resize; only the wallpaper area grows, not the objects.
-            slide.firstElementChild.style.height = `${height}px`;
+            const base = {width:Number(slide.dataset.width),height:Number(slide.dataset.height),left:0,top:0};
+            const g = viewportPageGeometry(base,stage.clientWidth,stage.clientHeight);
+            const width=g.width,height=g.height;
+            const canvas=slide.firstElementChild;
+            canvas.style.width=`${width}px`; canvas.style.height=`${height}px`;
             const factor = Math.min(stage.clientWidth / width, stage.clientHeight / height);
             slide.style.width = `${width * factor}px`;
             slide.style.height = `${height * factor}px`;
-            slide.firstElementChild.style.transform = `scale(${factor})`;
+            canvas.style.transform = `scale(${factor})`;
+            // Match the display exactly; rounding the logical bounds can leave a subpixel edge.
+            if (portraitPhone()) {
+                slide.style.width=`${stage.clientWidth}px`; slide.style.height=`${stage.clientHeight}px`;
+                canvas.style.left=`${(stage.clientWidth-width*factor)/2}px`;
+                canvas.style.top=`${(stage.clientHeight-height*factor)/2}px`;
+            } else { canvas.style.left='0'; canvas.style.top='0'; }
         });
     }
     function createSlide(data) {
@@ -48,7 +54,7 @@
         slide.className = 'presentationSlide';
         const canvas = document.createElement('div');
         canvas.className = 'presentationCanvas';
-        const g = data.cover ? {width:referenceWidth,height:referenceHeight,left:0,top:0} : pageGeometry(data.items, false);
+        const g = data.cover ? {width:referenceWidth,height:referenceHeight,left:0,top:0} : pageGeometry(data.items);
         const width=g.width-g.left,height=g.height-g.top;
         slide.dataset.width=width;slide.dataset.height=height;
         canvas.style.width = `${width}px`;

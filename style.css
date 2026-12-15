@@ -870,3 +870,14 @@ html, body{
 .pageFlipSheet { position:absolute; inset:0; overflow:hidden; transform-origin:center center; -webkit-backface-visibility:hidden; backface-visibility:hidden; will-change:transform; box-shadow:0 0 12px #0003; }
 .pageFlipCopy { overflow:hidden; pointer-events:none; }
 .pageFlipShade { position:absolute; inset:0; pointer-events:none; opacity:0; }
+
+/* Portrait phone pages fill the browser viewport, just like the cover.
+   The toolbars are overlays; their existing touch targets are unchanged. */
+@media (max-width:1000px) and (pointer:coarse) and (orientation:portrait), (max-width:600px) and (orientation:portrait) {
+  #pageWrapper { inset:0; width:100%; height:100%; scrollbar-width:none; }
+  #pageWrapper::-webkit-scrollbar { display:none; }
+  #page { box-shadow:none; }
+  .uploadArea { pointer-events:none; }
+  .uploadArea input,.uploadArea button,.uploadArea .pageDownloadWrap { pointer-events:auto; }
+  #presentationScreen { height:100vh; height:100dvh; width:100%; }
+}

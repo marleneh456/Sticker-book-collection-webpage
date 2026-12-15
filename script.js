@@ -36,7 +36,8 @@ menuToggle.onclick = () => {
 let pages = [[]];
 let pageBackgrounds = [null];
 const mobileLayout = window.matchMedia('(max-width: 1000px) and (pointer: coarse), (max-width: 600px)');
-const defaultViewZoom = () => mobileLayout.matches && window.innerHeight > window.innerWidth ? 1.5 : 1;
+const portraitPhone = () => mobileLayout.matches && window.innerHeight > window.innerWidth;
+const defaultViewZoom = () => 1;
 let zoomLevel = defaultViewZoom(); // relative to Fit Page, not raw CSS scale
 let sharedPageSize = null;
 let viewScale = 1;
@@ -49,9 +50,7 @@ function getBasePageSize() {
     const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
     return w <= 1000 ? {width:1280,height:720} : {width:w,height:h};
 }
-// Portrait is a local view geometry, not a change to the synced desktop page size.
-// Extend the wallpaper downwards so every existing sticker keeps its coordinates.
-function pageGeometry(items = pages[currentPage] || [], portrait = mobileLayout.matches) {
+function pageGeometry(items = pages[currentPage] || []) {
     const base = getBasePageSize();
     let right = base.width, bottom = base.height, left = 0, top = 0;
     for (const item of items) {
@@ -64,12 +63,14 @@ function pageGeometry(items = pages[currentPage] || [], portrait = mobileLayout.
         right = Math.max(right, cx+bw/2); bottom = Math.max(bottom, cy+bh/2);
         left = Math.min(left, cx-bw/2); top = Math.min(top, cy-bh/2);
     }
-    if (portrait) {
-        // A 9:16 minimum page shape on phones, expanding further for tall content.
-        // Include rotated and off-page objects in the bounds without shrinking them.
-        bottom = Math.max(bottom, Math.floor(top) + Math.ceil((Math.ceil(right) - Math.floor(left)) * 16 / 9));
-    }
     return {width:Math.ceil(right),height:Math.ceil(bottom),left:Math.floor(left),top:Math.floor(top)};
+}
+// Keep the saved desktop coordinates. Only the local page bounds adapt to the screen.
+function viewportPageGeometry(g, w, h) {
+    if (!portraitPhone() || w <= 0 || h <= 0) return g;
+    const aspect = h / w;
+    const width = Math.max(g.width-g.left, (g.height-g.top)/aspect);
+    return {...g, width:g.left+Math.ceil(width), height:g.top+Math.ceil(width*aspect)};
 }
 function prepareImageRatios() {
     for (const items of pages) for (const item of items) {
@@ -286,7 +287,7 @@ function saveData() {
         store.put(JSON.parse(JSON.stringify(pages)), "pages");
         store.put(pageBackgrounds, "pageBackgrounds");
         store.put(zoomLevel, "fitZoomLevel");
-        store.put(zoomLevel, "readableViewZoom");
+        store.put(zoomLevel, "portraitViewZoom");
         store.put(sharedPageSize, "sharedPageSize");
         store.put(currentPage, "currentPage");
     }, 200);
@@ -302,7 +303,7 @@ function loadData() {
         if (e.target.result && e.target.result.length > 0) pages = e.target.result;
         store.get("currentPage").onsuccess = (ev) => {
             if (ev.target.result !== undefined) currentPage = ev.target.result;
-            store.get(mobileLayout.matches ? "readableViewZoom" : "fitZoomLevel").onsuccess = (evZ) => {
+            store.get(mobileLayout.matches ? "portraitViewZoom" : "fitZoomLevel").onsuccess = (evZ) => {
                 if (Number.isFinite(evZ.target.result)) zoomLevel = Math.max(.5,Math.min(5,evZ.target.result));
                 store.get("pageBackgrounds").onsuccess = (evBg) => {
                     const saved = Array.isArray(evBg.target.result) ? evBg.target.result : [];
@@ -676,13 +677,13 @@ function enableDelete(div, index) {
 
 // --- 9. Toolbar Helpers ---
 function updateZoom() {
-    const g = pageGeometry();
-    page.style.width = `${g.width}px`; page.style.height = `${g.height}px`;
-    // Always use a single uniform scale. Include any pre-existing off-page positions in the view.
     const w = pageWrapper.clientWidth, h = pageWrapper.clientHeight;
     if (!w || !h) return;
+    const g = viewportPageGeometry(pageGeometry(), w, h);
+    page.style.width = `${g.width}px`; page.style.height = `${g.height}px`;
+    // Always use a single uniform scale. Include any pre-existing off-page positions in the view.
     const fullW = g.width-g.left, fullH = g.height-g.top;
-    const fit = Math.min(1,w/fullW,h/fullH);
+    const fit = Math.min(portraitPhone() ? Infinity : 1,w/fullW,h/fullH);
     viewScale = fit * zoomLevel;
     const stageW = Math.max(w,Math.ceil(fullW*viewScale)), stageH = Math.max(h,Math.ceil(fullH*viewScale));
     pageStage.style.width = `${stageW}px`; pageStage.style.height = `${stageH}px`;
@@ -1013,10 +1014,9 @@ async function turnBookPage(direction) {
         }
         currentPage=target;
         renderPage();
-        // A portrait page opens at the top where the original artwork begins.
-        // Keep the user's zoom; desktop retains its original centered navigation.
+        // Each new page starts centered in its own scrollable viewport. Zoom is unchanged.
         pageWrapper.scrollLeft = Math.max(0,(pageWrapper.scrollWidth-pageWrapper.clientWidth)/2);
-        pageWrapper.scrollTop = mobileLayout.matches ? 0 : Math.max(0,(pageWrapper.scrollHeight-pageWrapper.clientHeight)/2);
+        pageWrapper.scrollTop = portraitPhone() ? 0 : Math.max(0,(pageWrapper.scrollHeight-pageWrapper.clientHeight)/2);
         if (animate) {
             incoming = visibleFlipSheet();
             outgoing?.stage.remove();
