@@ -955,17 +955,75 @@ pageExportDialog.addEventListener('cancel',e=>{if(activePageExport){e.preventDef
 document.getElementById('downloadPagePNG').onclick=()=>exportPage('png');
 pageDownloadGIF.onclick=()=>exportPage('gif');
 
-leftArrow.onclick = () => {
-    if(isFlipping || currentPage <= 0) return;
-    isFlipping = true; page.classList.add("flipping-prev");
-    setTimeout(() => { currentPage--; selectedItem=null; fontPanel.style.display=layerPanel.style.display="none"; renderPage(); page.classList.remove("flipping-prev"); isFlipping = false; saveData(); }, 600);
-};
-
-rightArrow.onclick = () => {
-    if(isFlipping || currentPage >= pages.length - 1) return;
-    isFlipping = true; page.classList.add("flipping-next");
-    setTimeout(() => { currentPage++; selectedItem=null; fontPanel.style.display=layerPanel.style.display="none"; renderPage(); page.classList.remove("flipping-next"); isFlipping = false; saveData(); }, 600);
-};
+// Animate a screen-sized copy of the visible page, rather than rotating the
+// full, zoomed logical page around a hinge that may be outside the viewport.
+function visibleFlipSheet() {
+    const wr = pageWrapper.getBoundingClientRect(), pr = page.getBoundingClientRect();
+    const left = Math.max(wr.left, pr.left, 0), top = Math.max(wr.top, pr.top, 0);
+    const right = Math.min(wr.right, pr.right, window.innerWidth), bottom = Math.min(wr.bottom, pr.bottom, window.innerHeight);
+    if (right-left < 2 || bottom-top < 2) return null;
+    const stage = document.createElement('div'); stage.className = 'pageFlipViewport';
+    stage.setAttribute('aria-hidden','true'); stage.inert = true;
+    Object.assign(stage.style,{left:`${left}px`,top:`${top}px`,width:`${right-left}px`,height:`${bottom-top}px`,perspective:`${Math.max(850,(right-left)*2.3)}px`});
+    const sheet = document.createElement('div'); sheet.className = 'pageFlipSheet';
+    const copy = page.cloneNode(true); copy.removeAttribute('id'); copy.className = 'pageFlipCopy';
+    copy.querySelectorAll('.deleteBtn,.resizeHandle,.rotateHandle,.rotateLabel').forEach(el=>el.remove());
+    copy.querySelectorAll('.selected').forEach(el=>el.classList.remove('selected'));
+    Object.assign(copy.style,{position:'absolute',left:`${pr.left-left}px`,top:`${pr.top-top}px`,width:page.style.width,height:page.style.height,transform:`scale(${viewScale})`,transformOrigin:'top left',transition:'none',visibility:'visible',opacity:'1'});
+    const shade = document.createElement('div'); shade.className = 'pageFlipShade';
+    sheet.append(copy,shade); stage.append(sheet); bookContainer.append(stage);
+    return {stage,sheet,shade};
+}
+function animateFlipHalf(view, direction, entering) {
+    if (!view) return Promise.resolve();
+    const edge = direction * (entering ? 1 : -1);
+    const flat = 'translateX(0%) rotateY(0deg)';
+    const folded = `translateX(${edge*12}%) rotateY(${edge*82}deg)`;
+    const timing = {duration:300,easing:'ease-in-out',fill:'both'};
+    if (typeof view.sheet.animate !== 'function') return Promise.resolve();
+    const animation = view.sheet.animate(entering ? [{transform:folded},{transform:flat}] : [{transform:flat},{transform:folded}],timing);
+    view.shade.style.background = `linear-gradient(${edge>0?'90':'270'}deg,rgba(0,0,0,.48),transparent 85%)`;
+    view.shade.animate(entering ? [{opacity:1},{opacity:0}] : [{opacity:0},{opacity:1}],timing);
+    // A timeout also releases the navigation lock if the browser suspends animation.
+    return Promise.race([animation.finished.catch(()=>{}),new Promise(resolve=>setTimeout(resolve,380))]);
+}
+async function turnBookPage(direction) {
+    const target = currentPage + direction;
+    if (isFlipping || activePageExport || pageGesture || target<0 || target>=pages.length) return;
+    isFlipping = true;
+    const priorVisibility = page.style.visibility;
+    let outgoing, incoming;
+    const oldInert = bookContainer.inert;
+    try {
+        selectedItem=null; fontPanel.style.display=layerPanel.style.display='none';
+        page.querySelectorAll('.selected').forEach(el=>el.classList.remove('selected'));
+        toggleBackgroundPanel(false);
+        bookContainer.inert = true;
+        const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (animate) {
+            outgoing = visibleFlipSheet();
+            if (outgoing) {page.style.visibility='hidden'; await animateFlipHalf(outgoing,direction,false);}
+        }
+        currentPage=target;
+        renderPage();
+        // Each new page starts centered in its own scrollable viewport. Zoom is unchanged.
+        pageWrapper.scrollLeft = Math.max(0,(pageWrapper.scrollWidth-pageWrapper.clientWidth)/2);
+        pageWrapper.scrollTop = Math.max(0,(pageWrapper.scrollHeight-pageWrapper.clientHeight)/2);
+        if (animate) {
+            incoming = visibleFlipSheet();
+            outgoing?.stage.remove();
+            if (incoming) {page.style.visibility='hidden'; await animateFlipHalf(incoming,direction,true);}
+        }
+        saveData();
+    } finally {
+        outgoing?.stage.remove(); incoming?.stage.remove();
+        page.style.visibility = priorVisibility;
+        bookContainer.inert = oldInert;
+        isFlipping=false;
+    }
+}
+leftArrow.onclick = () => turnBookPage(-1);
+rightArrow.onclick = () => turnBookPage(1);
 
 addPageBtn.onclick = () => { pages.push([]); pageBackgrounds.push(null); currentPage = pages.length - 1; renderPage(); saveData(); };
 deletePageBtn.onclick = () => { if(pages.length > 1) { pages.splice(currentPage, 1); pageBackgrounds.splice(currentPage, 1); currentPage = Math.max(0, currentPage - 1); renderPage(); saveData(); }};

@@ -864,3 +864,9 @@ html, body{
   .coverDownloadControls { position:absolute; top:calc(100% + 22px); left:50%; transform:translateX(-50%); width:100%; margin-top:0; }
 }
 #layerPanel .panelClose { width:32px; height:30px; margin:0; padding:0; font:bold 20px Arial,sans-serif; }
+
+/* Page turns are clipped to the visible screen, not the desktop-sized canvas. */
+.pageFlipViewport { position:fixed; overflow:hidden; perspective:850px; -webkit-perspective:850px; z-index:99; pointer-events:none; isolation:isolate; }
+.pageFlipSheet { position:absolute; inset:0; overflow:hidden; transform-origin:center center; -webkit-backface-visibility:hidden; backface-visibility:hidden; will-change:transform; box-shadow:0 0 12px #0003; }
+.pageFlipCopy { overflow:hidden; pointer-events:none; }
+.pageFlipShade { position:absolute; inset:0; pointer-events:none; opacity:0; }

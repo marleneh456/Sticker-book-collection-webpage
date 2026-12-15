@@ -38,3 +38,6 @@ Layout verification for this update: isolated Chromium desktop and iPhone-sized 
 On a portrait phone, the first visit after this update starts at 150% of Fit Page. Use the always-visible minus, plus, and Fit Page buttons to zoom or see the entire page. Swipe the blank page area to scroll when zoomed in. Zoom is saved locally and never changes synced sticker sizes or positions. The selected item handles maintain a readable screen size, and the mobile text menu includes the layer controls to avoid overlapping panels. The cover buttons match the title font size; Presentation Mode uses a responsive full-screen cover, while book pages retain their original layout and aspect ratio.
 
 No new repository or access token is required. Back up the book before replacing the public site files; then refresh and reconnect on both devices.
+
+## Mobile flip update
+Page arrows now animate the visible portion of the page around a screen-centered hinge, including when zoomed or scrolled. The next/previous page turns run for about 600 ms; the new page is centered at the same local zoom. Mobile Presentation Mode keeps its seven-second orbit, with a smaller travel distance to keep slides closer to the visible screen. No sync data or token changes are needed.

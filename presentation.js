@@ -102,7 +102,13 @@
         const side = index < 0 || target < index ? -1 : 1;
         index = target; busy = true; updateControls();
         stage.append(incoming); sizeSlides();
-        const orbit = (x, angle, scale) => `translate3d(${x}%,0,0) rotateY(${angle}deg) scale(${scale})`;
+        // On a phone, keep the orbit close to the screen center. The original
+        // desktop orbit and seven-second duration remain unchanged.
+        const compact = mobileLayout.matches;
+        const orbit = (x, angle, scale) => {
+            if (compact) { x *= .22; angle *= .76; scale = .68 + .32*scale; }
+            return `translate3d(${x}%,0,0) rotateY(${angle}deg) scale(${scale})`;
+        };
         const timing = {duration, easing:'linear', fill:'both'};
         if (outgoing) {
             animations.push(outgoing.animate([
