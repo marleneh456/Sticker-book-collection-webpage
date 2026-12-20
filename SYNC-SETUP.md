@@ -1,5 +1,20 @@
 # Device Sync — Sticker-book-collection-webpage
 
+## Updated Device Sync and Storage Manager
+
+If you already have a valid token and private repository for Sticker Book, keep them. Do **not** create a new token or repository unless yours has expired or no longer has Contents read/write permission. Do not use your Spiral Notepad data repository in place of your Sticker Book repository.
+
+1. Before installing, use Device Sync → Download Local Backup on both devices. Keep the JSON files private.
+2. Replace the public Sticker Book website files with this ZIP's contents and push the update. Keep the existing public URL and private data repository unchanged. Do not copy a .git folder from another project.
+3. Reload the updated website on the laptop and phone. On the laptop (if it contains the correct complete collection), open Device Sync, enter your existing repository and token, and Connect. Use Upload This Device to explicitly publish that collection if needed.
+4. On the phone, open the same public website, enter the same private repository and existing token, and Connect. Choose Download GitHub Copy to explicitly replace the phone's local copy if needed. Confirm only after backing up your phone. Automatic sync optionally checks every 15 seconds while the app is open and idle.
+5. Storage Manager is on the cover and in the book menu. It shows book pages, sticker/text count, serialized content size, browser storage used/quota/available, persistence status, local-save status, and provides Refresh usage, Protect storage, Download all pages (complete book JSON including cover/backgrounds), and Retry local save. Use Device Sync → Restore Backup to import the JSON.
+6. Storage is local per device; browser quotas are origin-wide and may include other apps. Protect storage is a request, not a guarantee. It does not change GitHub quota. Do not clear browser storage while troubleshooting before making a backup.
+
+The IndexedDB name, keys, page geometry and existing `sticker-book/data.json` GitHub path are unchanged. Legacy v1 backups/shared files still work. Larger books use a version 2 manifest and immutable chunks; update both devices before syncing large books. Chunks and Git history may accumulate; the app never automatically deletes remote files. Sync uses whole-book versions, not an edit merge. Only a successful upload publishes the new manifest. Simultaneous edits require choosing which copy to keep.
+
+Tests for this update: JavaScript syntax checks and mocked GitHub tests for version 1 transfers, manual upload/download, a >24 MiB chunked round trip, and simultaneous-edit conflict protection passed. Browser execution was unavailable in the build environment, so mobile layout, actual storage permissions, and live GitHub authentication still need to be verified on your devices.
+
 ## Deploy and configure once
 1. Back up your existing website and browser data. Extract the updated ZIP. Copy its contents into the matching existing PUBLIC website repository, preserving your own `.git` folder. Commit and push to the existing GitHub Pages branch. Do not change your website URL or Pages settings.
 2. Create ONE separate PRIVATE repository named `website-apps-data` at https://github.com/new. Initialize it with a README. Keep GitHub Pages disabled for this repository. Do not upload any website files into it.
@@ -11,11 +26,11 @@
 All sticker pages, text, fonts, effects, positions, rotations, uploaded images/GIFs, page backgrounds and custom cover are included. Current page, zoom and floating editor positions remain local. Use one Sticker Book tab per device; the original book storage does not merge simultaneous edits across local tabs. Deselect items and finish presentations/downloads before automatic sync. The original PNG export library and external fonts are unchanged.
 
 ## Everyday use
-- Keep the website open, connected and visible. Automatic checks run every 30 seconds when you are not editing/dragging. Sync Now checks immediately. Offline changes remain in the original browser storage. Reconnect when online. There is no background sync while the site is closed, and this update does not add offline installation or caching.
+- Keep the website open, connected and visible. Automatic checks run every 15 seconds when you are not editing/dragging. Sync Now checks immediately. Offline changes remain in the original browser storage. Reconnect when online. There is no background sync while the site is closed, and this update does not add offline installation or caching.
 - The token is held only in the current page's memory. Re-enter the same valid token after refreshing or reopening the site. You do not need to generate a new token each time.
 - If two devices changed since the last sync, neither is silently overwritten. Download a local backup before choosing Keep this device or Use GitHub copy. The selected version replaces the other; there is no automatic merge. GitHub SHA checks protect against stale writes. If a different device writes first, try Sync Now again.
 - Restore Backup replaces local content after confirmation and pauses automatic sync. Resume when ready. GitHub stores the current snapshot and commit history; deleting content from the app does not erase it from repository history. Keep this repository private and use a narrowly scoped token.
-- Each app has a 24 MiB serialized snapshot limit (including encoded images), plus existing browser storage limits. If storage is full, reduce image/GIF size or download backups. GitHub rate limits and free-service limits apply.
+- The Sticker Book now supports up to 96 MiB of serialized sync data (including encoded images). Books above 24 MiB use verified 4 MiB chunks. Local JSON backups are not subject to this sync limit; memory and browser storage limits still apply. If storage is full, reduce image/GIF size or download backups. GitHub rate limits and free-service limits apply.
 - The GitHub Pages website itself is public; your data is private in the separate repository. A browser token is sensitive and should only be entered into your own trusted deployment. Revoke it if it is exposed. No new third-party hosting or app is required.
 - Digital Sticky Notes can keep its existing separate `sticky-notes-data` repository and token. No game or simulator is included.
 

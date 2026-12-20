@@ -83,6 +83,8 @@ let currentPage = 0;
 let isFlipping = false;
 let selectedItem = null;
 let saveTimeout = null;
+let localSaveState='Local saving is available.',localWriteCount=0;
+function trackBookWrite(tx){const serial=++localWriteCount;localSaveState='Saving to this device…';tx.addEventListener('complete',()=>{if(serial===localWriteCount)localSaveState='Last local save: '+new Date().toLocaleString();});tx.addEventListener('abort',()=>{if(serial===localWriteCount)localSaveState='Local save failed: '+(tx.error?.message||'storage transaction failed')+'. Download a backup and retry local save.';});}
 
 // --- 3. DOM Elements ---
 const page = document.getElementById("page");
@@ -283,9 +285,12 @@ function saveData() {
         if (validPageSize({width, height})) sharedPageSize = {width, height};
     }
     clearTimeout(saveTimeout);
+    localSaveState='Saving to this device…';
     saveTimeout = setTimeout(() => {
+        saveTimeout=null;
         const tx = db.transaction("bookData", "readwrite");
         const store = tx.objectStore("bookData");
+        trackBookWrite(tx);
         store.put(JSON.parse(JSON.stringify(pages)), "pages");
         store.put(pageBackgrounds, "pageBackgrounds");
         store.put(zoomLevel, "fitZoomLevel");
@@ -1078,6 +1083,7 @@ function loadSavedCover() {
 function persistCover() {
     if (!db) {showCoverStatus("Cover applied, but browser storage is unavailable."); return;}
     const tx = db.transaction("bookData", "readwrite");
+    trackBookWrite(tx);
     tx.objectStore("bookData").put(customCoverURL, "customCoverURL");
     tx.onabort = () => showCoverStatus("Cover applied, but could not be saved to browser storage.");
 }
@@ -1219,6 +1225,15 @@ const handleLayerChange = (action) => {
 // Sync only book content; current page, zoom, and floating panel positions stay device-specific.
 window.syncAdapter={
  id:'sticker-book',
+ localSaveStatus(){return saveTimeout!==null&&localSaveState.startsWith('Saving')?'Saving to this device…':localSaveState;},
+ async retryLocalSave(){
+   await syncBookReady;if(!db||syncBookFailed)throw Error('Sticker Book storage is unavailable. Reload and try again.');
+   clearTimeout(saveTimeout);saveTimeout=null;
+   await new Promise((resolve,reject)=>{const tx=db.transaction('bookData','readwrite'),store=tx.objectStore('bookData');trackBookWrite(tx);
+     store.put(pages,'pages');store.put(pageBackgrounds,'pageBackgrounds');store.put(customCoverURL,'customCoverURL');store.put(sharedPageSize,'sharedPageSize');store.put(currentPage,'currentPage');store.put(zoomLevel,'fitZoomLevel');if(mobileLayout.matches)store.put(zoomLevel,'phoneFullViewZoom');
+     tx.oncomplete=resolve;tx.onabort=()=>reject(Error('Local save failed. Download a backup before freeing browser storage.'));
+   });
+ },
  async snapshot(){await syncBookReady; if(!db||syncBookFailed)throw Error('Sticker Book storage is unavailable. Reload the website before syncing.');return JSON.parse(JSON.stringify({pages,pageBackgrounds,customCoverURL,...(sharedPageSize?{sharedPageSize}:{})}));},
  validate(d){
    const src=s=>typeof s==='string'&&/^data:image\/(?:png|jpeg|webp|gif|bmp|avif);base64,[a-z0-9+/=\s]+$/i.test(s);
@@ -1232,10 +1247,10 @@ window.syncAdapter={
  async apply(d,expected,canonical){
    this.validate(d);await syncBookReady;if(canonical(await this.snapshot())!==expected)throw Error('Local book changed during sync.');
    // Stop pending writes, prevent new pointer interaction during the short atomic transaction.
-   clearTimeout(saveTimeout);const surfaces=[coverScreen,bookContainer];const old=surfaces.map(el=>el.inert);surfaces.forEach(el=>el.inert=true);
+   clearTimeout(saveTimeout);saveTimeout=null;const surfaces=[coverScreen,bookContainer];const old=surfaces.map(el=>el.inert);surfaces.forEach(el=>el.inert=true);
    const index=Math.min(currentPage,d.pages.length-1);
    try{
-     await new Promise((resolve,reject)=>{const tx=db.transaction('bookData','readwrite'),s=tx.objectStore('bookData');s.put(d.pages,'pages');s.put(d.pageBackgrounds,'pageBackgrounds');s.put(d.customCoverURL,'customCoverURL');s.put(index,'currentPage');s.put(zoomLevel,'fitZoomLevel');s.put(d.sharedPageSize||null,'sharedPageSize');tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(Error('Could not save downloaded book to this device.'));});
+     await new Promise((resolve,reject)=>{const tx=db.transaction('bookData','readwrite'),s=tx.objectStore('bookData');trackBookWrite(tx);s.put(d.pages,'pages');s.put(d.pageBackgrounds,'pageBackgrounds');s.put(d.customCoverURL,'customCoverURL');s.put(index,'currentPage');s.put(zoomLevel,'fitZoomLevel');s.put(d.sharedPageSize||null,'sharedPageSize');tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(Error('Could not save downloaded book to this device.'));});
      pages=d.pages;sharedPageSize=d.sharedPageSize||null;pageBackgrounds=d.pageBackgrounds;customCoverURL=d.customCoverURL;++coverRevision;currentPage=index;selectedItem=null;layerPanel.style.display='none';fontPanel.style.display='none';renderCover();renderPage();
    }finally{surfaces.forEach((el,i)=>el.inert=old[i]);}
  }
