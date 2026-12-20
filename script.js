@@ -30,6 +30,7 @@ topBar.classList.add("collapsed");
 menuToggle.onclick = () => {
     menuToggle.classList.toggle("open");
     topBar.classList.toggle("collapsed");
+    if (!topBar.classList.contains("collapsed")) toggleItemsPanel(false);
 };
 
 // --- 2. App State ---
@@ -82,6 +83,10 @@ let pageGesture = false;
 let currentPage = 0;
 let isFlipping = false;
 let selectedItem = null;
+let selectedIndices = new Set();
+let multiSelectMode = false;
+// Keep a deep, in-memory snapshot across page turns; never sync clipboard content.
+let itemClipboard = null;
 let saveTimeout = null;
 let localSaveState='Local saving is available.',localWriteCount=0;
 function trackBookWrite(tx){const serial=++localWriteCount;localSaveState='Saving to this device…';tx.addEventListener('complete',()=>{if(serial===localWriteCount)localSaveState='Last local save: '+new Date().toLocaleString();});tx.addEventListener('abort',()=>{if(serial===localWriteCount)localSaveState='Local save failed: '+(tx.error?.message||'storage transaction failed')+'. Download a backup and retry local save.';});}
@@ -103,6 +108,14 @@ const rightArrow = document.getElementById("rightArrow");
 const coverScreen = document.getElementById("coverScreen");
 const bookContainer = document.getElementById("bookContainer");
 const resetPageBtn = document.getElementById("resetPageBtn");
+const itemsToggle = document.getElementById('itemsToggle');
+const itemClipboardPanel = document.getElementById('itemClipboardPanel');
+const multiSelectBtn = document.getElementById('multiSelectBtn');
+const selectAllItemsBtn = document.getElementById('selectAllItemsBtn');
+const copyItemsBtn = document.getElementById('copyItemsBtn');
+const pasteItemsBtn = document.getElementById('pasteItemsBtn');
+const clearItemsBtn = document.getElementById('clearItemsBtn');
+const itemClipboardStatus = document.getElementById('itemClipboardStatus');
 
 const neonColorPicker = document.getElementById("neonColorPicker");
 const shadowAColorPicker = document.getElementById("shadowAColorPicker");
@@ -432,8 +445,10 @@ uploadBackground.onchange = async e => {
 
 // --- 5. Core Rendering ---
 function renderPage() {
-    if (selectedItem !== null && !pages[currentPage]?.[selectedItem]) {
-        selectedItem = null; fontPanel.style.display = 'none'; layerPanel.style.display = 'none';
+    selectedIndices = new Set([...selectedIndices].filter(i => pages[currentPage]?.[i]));
+    selectedItem = selectedIndices.size === 1 ? [...selectedIndices][0] : null;
+    if (selectedItem === null || multiSelectMode) {
+        fontPanel.style.display = 'none'; layerPanel.style.display = 'none';
     }
     page.innerHTML = "";
     prepareImageRatios();
@@ -484,9 +499,7 @@ function renderPage() {
         enableDelete(div, index);
     });
 
-    if (selectedItem !== null && document.querySelectorAll(".item")[selectedItem]) {
-        document.querySelectorAll(".item")[selectedItem].classList.add("selected");
-    }
+    paintSelection();
     updateZoom();
     updateArrows();
 }
@@ -552,68 +565,192 @@ function updateSelectionPanels() {
         if (panel.style.display === 'block') keepFloatingPanelInsideScreen(panel);
     }
 }
-function selectItem(index, div) {
-    document.querySelectorAll(".item").forEach(i => i.classList.remove("selected"));
-    div.classList.add("selected");
-    selectedItem = index;
-    layerPanel.style.display = "block";
-    
-    let item = pages[currentPage][index];
-    if (item.type === "text") {
-        fontPanel.style.display = "block";
+function refreshClipboardControls(message = '') {
+    const count = selectedIndices.size;
+    const copied = itemClipboard?.items.length || 0;
+    multiSelectBtn.setAttribute('aria-pressed', String(multiSelectMode));
+    multiSelectBtn.textContent = multiSelectMode ? 'Multi-select: on' : 'Multi-select';
+    copyItemsBtn.disabled = count === 0;
+    pasteItemsBtn.disabled = copied === 0;
+    clearItemsBtn.disabled = count === 0 && !multiSelectMode;
+    selectAllItemsBtn.disabled = !(pages[currentPage]?.length);
+    itemsToggle.textContent = count ? `Items (${count})` : 'Items';
+    itemClipboardStatus.textContent = (message ? message + ' · ' : '') +
+        `${count} selected · ${copied} copied`;
+}
+function paintSelection(message) {
+    page.classList.toggle('groupSelection', selectedIndices.size > 1 || multiSelectMode);
+    page.querySelectorAll('.item').forEach((div, index) => {
+        div.classList.toggle('selected', selectedIndices.has(index));
+    });
+    refreshClipboardControls(message);
+}
+function showSelectionPanels() {
+    const item = pages[currentPage]?.[selectedItem];
+    layerPanel.style.display = item && !multiSelectMode ? 'block' : 'none';
+    fontPanel.style.display = item?.type === 'text' && !multiSelectMode ? 'block' : 'none';
+    if (!item || multiSelectMode) return;
+    if (item.type === 'text') {
         updateEffectUI(item.effect);
         fontSelect.value = item.font;
-        effectSelect.value = item.effect || "none";
+        effectSelect.value = item.effect || 'none';
         colorPicker.value = item.color;
         textEditBox.value = item.text;
-        neonColorPicker.value = item.effectColor || "#ff00de";
-        shadowAColorPicker.value = item.shadowA || "#ff00de";
-        shadowBColorPicker.value = item.shadowB || "#00d4ff";
-        shadowCColorPicker.value = item.shadowC || "#15a033";
-    } else { fontPanel.style.display = "none"; }
+        neonColorPicker.value = item.effectColor || '#ff00de';
+        shadowAColorPicker.value = item.shadowA || '#ff00de';
+        shadowBColorPicker.value = item.shadowB || '#00d4ff';
+        shadowCColorPicker.value = item.shadowC || '#15a033';
+    }
     updateSelectionPanels();
 }
+function setSelection(indices, showPanels = true) {
+    selectedIndices = new Set(indices.filter(i => pages[currentPage]?.[i]));
+    selectedItem = selectedIndices.size === 1 ? [...selectedIndices][0] : null;
+    paintSelection();
+    if (showPanels) showSelectionPanels();
+    else { fontPanel.style.display = 'none'; layerPanel.style.display = 'none'; }
+}
+function clearSelection() {
+    multiSelectMode = false;
+    setSelection([]);
+}
+function toggleSelectedIndex(index) {
+    const next = new Set(selectedIndices);
+    if (next.has(index)) next.delete(index);
+    else next.add(index);
+    setSelection([...next]);
+}
+function setMultiSelectMode(on) {
+    multiSelectMode = on;
+    paintSelection();
+    showSelectionPanels();
+}
+function selectAllItems() {
+    setSelection((pages[currentPage] || []).map((_, i) => i), false);
+}
+function copySelectedItems() {
+    if (!selectedIndices.size || pageGesture || isFlipping) return;
+    // The data model includes the original image (including GIF), text, font,
+    // colors, effect and all custom effect colors, size, position and rotation.
+    const items = [...selectedIndices].sort((a, b) => a - b)
+        .map(i => pages[currentPage][i]).filter(Boolean);
+    if (!items.length) return;
+    const pasteCounts = new WeakMap();
+    pasteCounts.set(pages[currentPage], 1);
+    itemClipboard = {items: JSON.parse(JSON.stringify(items)), pasteCounts};
+    refreshClipboardControls(`Copied ${items.length}`);
+}
+function pasteCopiedItems() {
+    if (!itemClipboard?.items.length || pageGesture || isFlipping) return;
+    const target = pages[currentPage];
+    if (!target) return;
+    const copy = JSON.parse(JSON.stringify(itemClipboard.items));
+    // Preserve the copied group's exact positions on a different page;
+    // successive duplicates on that page are offset together, not individually.
+    const count = itemClipboard.pasteCounts.get(target) || 0;
+    const offset = count * 24;
+    for (const item of copy) { item.x += offset; item.y += offset; }
+    itemClipboard.pasteCounts.set(target, count + 1);
+    const start = target.length;
+    target.push(...copy);
+    multiSelectMode = false;
+    selectedIndices = new Set(copy.map((_, i) => start + i));
+    renderPage();
+    showSelectionPanels();
+    refreshClipboardControls(`Pasted ${copy.length}`);
+    saveData();
+}
+function toggleItemsPanel(open) {
+    itemClipboardPanel.hidden = !open;
+    itemsToggle.setAttribute('aria-expanded', String(open));
+}
+itemsToggle.onclick = () => {
+    const open = itemClipboardPanel.hidden;
+    if (open) {
+        topBar.classList.add('collapsed');
+        menuToggle.classList.remove('open');
+    }
+    toggleItemsPanel(open);
+};
+multiSelectBtn.onclick = () => {
+    setMultiSelectMode(!multiSelectMode);
+    // Free the canvas on a small screen; the Items button still shows the count.
+    if (multiSelectMode && mobileLayout.matches) toggleItemsPanel(false);
+};
+selectAllItemsBtn.onclick = selectAllItems;
+copyItemsBtn.onclick = copySelectedItems;
+pasteItemsBtn.onclick = pasteCopiedItems;
+clearItemsBtn.onclick = clearSelection;
+
+document.addEventListener('keydown', e => {
+    // Leave regular text editing, modal dialogs, cover and presentation shortcuts alone.
+    if (bookContainer.style.display !== 'block' || bookContainer.inert ||
+        document.querySelector('dialog[open], #presentationScreen:not([hidden])') ||
+        e.target.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])') ||
+        e.isComposing || pageGesture || isFlipping || e.defaultPrevented) return;
+    if (e.key === 'Escape') {
+        if (!itemClipboardPanel.hidden) { toggleItemsPanel(false); itemsToggle.focus(); }
+        else clearSelection();
+        return;
+    }
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+    const key = e.key.toLowerCase();
+    if (key === 'a') { e.preventDefault(); selectAllItems(); }
+    else if (key === 'c' && selectedIndices.size) { e.preventDefault(); if (!e.repeat) copySelectedItems(); }
+    else if (key === 'v' && itemClipboard?.items.length) { e.preventDefault(); if (!e.repeat) pasteCopiedItems(); }
+});
 
 function enableDrag(div, index) {
     div.addEventListener("pointerdown", (e) => {
-        if (e.target.tagName === "BUTTON" || e.target.className.includes("Handle")) return;
+        if (pageGesture || e.button !== 0 || !e.isPrimary || e.target.tagName === "BUTTON" || e.target.className.includes("Handle")) return;
         e.stopPropagation();
-        selectItem(index, div); 
-        div.style.zIndex = 1000;
-        
-        let pageRect = page.getBoundingClientRect();
-        let offsetX = (e.clientX - pageRect.left) / viewScale - pages[currentPage][index].x;
-        let offsetY = (e.clientY - pageRect.top) / viewScale - pages[currentPage][index].y;
-        
+        if (multiSelectMode || e.ctrlKey || e.metaKey || e.shiftKey) {
+            e.preventDefault();
+            document.activeElement?.blur?.();
+            toggleSelectedIndex(index);
+            return;
+        }
+        if (!selectedIndices.has(index) || selectedIndices.size === 1) setSelection([index]);
+        // Drag a copied/selected group together without losing its spacing or layer order.
+        const elements = [...page.querySelectorAll('.item')];
+        const group = [...selectedIndices].map(i => ({
+            item: pages[currentPage][i], element: elements[i],
+            x: pages[currentPage][i].x, y: pages[currentPage][i].y
+        }));
+        const startX = e.clientX, startY = e.clientY, scale = viewScale;
+        const lowX = Math.min(0, ...group.map(o => o.x));
+        const lowY = Math.min(0, ...group.map(o => o.y));
+        const minDX = lowX - Math.min(...group.map(o => o.x));
+        const minDY = lowY - Math.min(...group.map(o => o.y));
+        const maxDX = Math.max(0, Math.min(...group.map(o => page.clientWidth - o.element.offsetWidth - o.x)));
+        const maxDY = Math.max(0, Math.min(...group.map(o => page.clientHeight - o.element.offsetHeight - o.y)));
+        if (group.length === 1) div.style.zIndex = 1000;
         pageGesture = true;
         div.setPointerCapture(e.pointerId);
 
         const moveDrag = (me) => {
-            let nx = (me.clientX - pageRect.left) / viewScale - offsetX;
-            let ny = (me.clientY - pageRect.top) / viewScale - offsetY;
-
-            // Work in saved page coordinates, independent of screen size.
-            // Keep an intentionally moved item reachable, without moving saved items during fitting.
-            nx = Math.max(0, Math.min(nx, Math.max(0,page.clientWidth-div.offsetWidth)));
-            ny = Math.max(0, Math.min(ny, Math.max(0,page.clientHeight-div.offsetHeight)));
-
-            div.style.left = nx + "px"; 
-            div.style.top = ny + "px";
-            pages[currentPage][index].x = nx; 
-            pages[currentPage][index].y = ny;
+            if (me.pointerId !== e.pointerId) return;
+            const dx = Math.max(minDX, Math.min((me.clientX - startX) / scale, maxDX));
+            const dy = Math.max(minDY, Math.min((me.clientY - startY) / scale, maxDY));
+            for (const o of group) {
+                o.item.x = o.x + dx; o.item.y = o.y + dy;
+                o.element.style.left = o.item.x + "px";
+                o.element.style.top = o.item.y + "px";
+            }
         };
-
-        const endDrag = (me) => { 
-            div.style.zIndex = ""; 
-            if(div.hasPointerCapture(me.pointerId)) div.releasePointerCapture(me.pointerId);
+        const endDrag = (me) => {
+            if (me.pointerId !== e.pointerId) return;
+            div.style.zIndex = "";
+            if (div.hasPointerCapture(me.pointerId)) div.releasePointerCapture(me.pointerId);
             pageGesture = false;
-            div.removeEventListener("pointerup",endDrag); div.removeEventListener("pointercancel",endDrag);
+            div.removeEventListener("pointerup", endDrag);
+            div.removeEventListener("pointercancel", endDrag);
             div.removeEventListener("pointermove", moveDrag);
-            updateZoom(); saveData(); 
+            updateZoom(); saveData();
         };
         div.addEventListener("pointermove", moveDrag);
-        div.addEventListener("pointerup", endDrag, {once:true});
-        div.addEventListener("pointercancel", endDrag, {once:true});
+        div.addEventListener("pointerup", endDrag);
+        div.addEventListener("pointercancel", endDrag);
     });
 }
 
@@ -681,7 +818,7 @@ function enableDelete(div, index) {
     div.querySelector(".deleteBtn").onclick = (e) => { 
         e.stopPropagation(); 
         pages[currentPage].splice(index, 1); 
-        selectedItem = null; 
+        clearSelection();
         renderPage(); 
         saveData();
     };
@@ -733,9 +870,7 @@ document.getElementById('fitPageBtn').onclick = fitPage;
 resetPageBtn.onclick = () => {
     pages[currentPage] = [];
     pageBackgrounds[currentPage] = null;
-    selectedItem = null;
-    fontPanel.style.display = "none";
-    layerPanel.style.display = "none";
+    clearSelection();
     renderPage();
     saveData();
 };
@@ -928,8 +1063,8 @@ async function exportPage(format) {
     const bg=pageBackgrounds[currentPage], number=currentPage+1;
     if(format==='gif' && !hasGifContentOnPage())return;
     toggleDownloadMenu(false);
-    document.querySelectorAll('.item').forEach(i=>i.classList.remove('selected'));
-    selectedItem=null;fontPanel.style.display='none';layerPanel.style.display='none';
+    clearSelection();
+    toggleItemsPanel(false);
     const controller=new AbortController();activePageExport=controller;
     const oldTransform=page.style.transform,oldTransition=page.style.transition;
     page.style.transition='none';page.style.transform='none';
@@ -1010,8 +1145,7 @@ async function turnBookPage(direction) {
     let outgoing, incoming;
     const oldInert = bookContainer.inert;
     try {
-        selectedItem=null; fontPanel.style.display=layerPanel.style.display='none';
-        page.querySelectorAll('.selected').forEach(el=>el.classList.remove('selected'));
+        clearSelection();
         toggleBackgroundPanel(false);
         bookContainer.inert = true;
         const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1041,8 +1175,8 @@ async function turnBookPage(direction) {
 leftArrow.onclick = () => turnBookPage(-1);
 rightArrow.onclick = () => turnBookPage(1);
 
-addPageBtn.onclick = () => { pages.push([]); pageBackgrounds.push(null); currentPage = pages.length - 1; renderPage(); saveData(); };
-deletePageBtn.onclick = () => { if(pages.length > 1) { pages.splice(currentPage, 1); pageBackgrounds.splice(currentPage, 1); currentPage = Math.max(0, currentPage - 1); renderPage(); saveData(); }};
+addPageBtn.onclick = () => { if (pageGesture || isFlipping) return; clearSelection(); pages.push([]); pageBackgrounds.push(null); currentPage = pages.length - 1; renderPage(); saveData(); };
+deletePageBtn.onclick = () => { if(!pageGesture && !isFlipping && pages.length > 1) { clearSelection(); pages.splice(currentPage, 1); pageBackgrounds.splice(currentPage, 1); currentPage = Math.max(0, currentPage - 1); renderPage(); saveData(); }};
 
 // Cover wallpaper and PNG download. The displayed image is also the exported image.
 const downloadCoverBtn = document.getElementById("downloadCoverBtn");
@@ -1151,7 +1285,9 @@ openBookBtn.onclick = () => {
     setTimeout(() => { coverScreen.style.display = "none"; bookContainer.style.display = "block"; renderPage(); }, 800); 
 };
 
-backBtn.onclick = () => { 
+backBtn.onclick = () => {
+    clearSelection();
+    toggleItemsPanel(false);
     toggleBackgroundPanel(false);
     bookContainer.style.display = "none"; coverScreen.style.display = "flex"; 
     setTimeout(() => { coverScreen.style.opacity = "1"; }, 50); 
@@ -1159,8 +1295,8 @@ backBtn.onclick = () => {
 
 pageWrapper.onpointerdown = (e) => {
     if (e.target === page || e.target === pageStage || e.target === pageWrapper) {
-        document.querySelectorAll(".item").forEach(i => i.classList.remove("selected"));
-        fontPanel.style.display = "none"; layerPanel.style.display = "none"; selectedItem = null;
+        // Keep touch multi-selection while the empty canvas is panned.
+        if (!multiSelectMode) clearSelection();
     }
 };
 
@@ -1204,6 +1340,7 @@ const handleLayerChange = (action) => {
         selectedItem = 0;
     } 
 
+    selectedIndices = new Set([selectedItem]);
     renderPage();
     saveData();
 };
@@ -1243,7 +1380,7 @@ window.syncAdapter={
    for(const b of d.pageBackgrounds){if(b===null)continue;if(!b||!['preset','upload','color'].includes(b.type)||b.type==='upload'&&!src(b.src)||b.type==='preset'&&!wallpaperPresets.some(p=>p.id===b.id)||b.type==='color'&&!/^#[0-9a-f]{6}$/i.test(b.color))throw Error('Invalid page background.');}
  },
  empty(d){return d.pages.length===1&&d.pages[0].length===0&&d.pageBackgrounds[0]===null&&d.customCoverURL===null;},
- interacting(){return pageGesture||isFlipping||pageExportDialog.open||selectedItem!==null||document.activeElement===textEditBox||document.querySelector('#presentationScreen:not([hidden])')!==null;},
+ interacting(){return pageGesture||isFlipping||pageExportDialog.open||selectedIndices.size>0||document.activeElement===textEditBox||document.querySelector('#presentationScreen:not([hidden])')!==null;},
  async apply(d,expected,canonical){
    this.validate(d);await syncBookReady;if(canonical(await this.snapshot())!==expected)throw Error('Local book changed during sync.');
    // Stop pending writes, prevent new pointer interaction during the short atomic transaction.
@@ -1251,7 +1388,7 @@ window.syncAdapter={
    const index=Math.min(currentPage,d.pages.length-1);
    try{
      await new Promise((resolve,reject)=>{const tx=db.transaction('bookData','readwrite'),s=tx.objectStore('bookData');trackBookWrite(tx);s.put(d.pages,'pages');s.put(d.pageBackgrounds,'pageBackgrounds');s.put(d.customCoverURL,'customCoverURL');s.put(index,'currentPage');s.put(zoomLevel,'fitZoomLevel');s.put(d.sharedPageSize||null,'sharedPageSize');tx.oncomplete=resolve;tx.onabort=tx.onerror=()=>reject(Error('Could not save downloaded book to this device.'));});
-     pages=d.pages;sharedPageSize=d.sharedPageSize||null;pageBackgrounds=d.pageBackgrounds;customCoverURL=d.customCoverURL;++coverRevision;currentPage=index;selectedItem=null;layerPanel.style.display='none';fontPanel.style.display='none';renderCover();renderPage();
+     pages=d.pages;sharedPageSize=d.sharedPageSize||null;pageBackgrounds=d.pageBackgrounds;customCoverURL=d.customCoverURL;++coverRevision;currentPage=index;clearSelection();renderCover();renderPage();
    }finally{surfaces.forEach((el,i)=>el.inert=old[i]);}
  }
 };

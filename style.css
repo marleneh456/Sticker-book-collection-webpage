@@ -924,3 +924,44 @@ html, body{
 }
 
 #pageWrapper:not(.phoneWallpaper) { background:transparent !important; }
+
+/* Copy and paste selected objects, separate from the text editor and exports. */
+#itemClipboardToolbar {
+    position:absolute; top:max(20px,env(safe-area-inset-top));
+    left:max(12px,env(safe-area-inset-left)); z-index:114;
+    font:14px/1.35 Arial,sans-serif; text-align:left;
+}
+#itemsToggle {
+    border:1px solid #ffffff99; border-radius:6px; background:#146ed4;
+    color:white; min-height:42px; padding:8px 14px; font:700 14px Arial,sans-serif;
+    box-shadow:0 3px 8px #0002; cursor:pointer; touch-action:manipulation;
+}
+#itemClipboardPanel {
+    position:absolute; top:calc(100% + 8px); left:0; width:min(280px,calc(100vw - 24px));
+    max-height:calc(100dvh - 84px); overflow:auto; overscroll-behavior:contain;
+    padding:10px; border:1px solid #dce4f1; border-radius:8px; background:#fff;
+    color:#253049; box-shadow:0 4px 14px #0003;
+}
+#itemClipboardPanel[hidden] { display:none; }
+.clipboardActions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.clipboardActions button {
+    min-height:42px; padding:6px; border:1px solid #cdd7e8; border-radius:5px;
+    color:#244363; background:#f5f8ff; font:700 13px/1.2 Arial,sans-serif;
+    cursor:pointer; touch-action:manipulation;
+}
+.clipboardActions button[aria-pressed="true"], #copyItemsBtn:not(:disabled), #pasteItemsBtn:not(:disabled) {
+    background:#4c5eff; color:white; border-color:#4c5eff;
+}
+.clipboardActions button:disabled { opacity:.45; cursor:default; }
+#clearItemsBtn { grid-column:1/-1; }
+#itemClipboardStatus { margin:9px 0 0; font-weight:700; font-size:13px; }
+.clipboardHelp { margin:6px 0 0; color:#52637b; font-size:12px; }
+#itemClipboardToolbar button:focus-visible { outline:2px solid #146ed4; outline-offset:2px; }
+/* Every selected object is highlighted. A group can move together; individual
+   resize/rotate/delete handles are only shown in ordinary single-selection. */
+#page .item.selected { outline:calc(2px / var(--page-scale,1)) solid #6554ff; outline-offset:0; }
+#page.groupSelection .item.selected :is(.deleteBtn,.resizeHandle,.rotateHandle,.rotateLabel) { display:none; }
+@media (max-width:1000px) and (pointer:coarse), (max-width:600px) {
+    #itemClipboardToolbar { top:max(12px,env(safe-area-inset-top)); }
+    #itemsToggle { font-size:13px; padding:8px 10px; min-height:42px; }
+}

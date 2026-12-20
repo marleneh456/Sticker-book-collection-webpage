@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Aldrich&family=Anybody:ital,wght@0,100..900;1,100..900&family=Big+Shoulders+Inline:opsz,wght@10..72,100..900&family=Changa+One:ital@0;1&family=Charm:wght@400;700&family=Charmonman:wght@400;700&family=Cookie&family=Doto:wght@100..900&family=Estonia&family=Gemunu+Libre:wght@200..800&family=Gowun+Dodum&family=Grape+Nuts&family=Hepta+Slab:wght@1..900&family=Lexend:wght@100..900&family=Lobster&family=Nanum+Gothic+Coding&family=Nova+Round&family=Oleo+Script+Swash+Caps:wght@400;700&family=Orbitron:wght@400..900&family=Playwrite+US+Modern:wght@100..400&family=Poiret+One&family=Press+Start+2P&family=Qwitcher+Grypen:wght@400;700&family=Rethink+Sans:ital,wght@0,400..800;1,400..800&family=Roboto:ital,wght@0,100..900;1,100..900&family=Send+Flowers&family=Sofia&family=Tourney:ital,wght@0,100..900;1,100..900&family=Train+One&family=Updock&family=Wallpoet&family=Zen+Dots&display=swap" rel="stylesheet">
     <link rel="icon" href="icon/note-book.png" type="image/png">
-    <link rel="stylesheet" href="style.css?v=phonefull10">
+    <link rel="stylesheet" href="style.css?v=item-clipboard1">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <link rel="stylesheet" href="device-sync.css?v=storage-sync1">
 </head>
@@ -63,6 +63,21 @@
     </div>
 
 </div>
+
+    <div id="itemClipboardToolbar">
+        <button id="itemsToggle" type="button" aria-controls="itemClipboardPanel" aria-expanded="false">Items</button>
+        <section id="itemClipboardPanel" aria-label="Select, copy and paste items" hidden>
+            <div class="clipboardActions">
+                <button id="multiSelectBtn" type="button" aria-pressed="false">Multi-select</button>
+                <button id="selectAllItemsBtn" type="button">Select all</button>
+                <button id="copyItemsBtn" type="button" title="Ctrl/Cmd+C" disabled>Copy</button>
+                <button id="pasteItemsBtn" type="button" title="Ctrl/Cmd+V" disabled>Paste</button>
+                <button id="clearItemsBtn" type="button" disabled>Clear selection</button>
+            </div>
+            <p id="itemClipboardStatus" role="status" aria-live="polite">0 selected · 0 copied</p>
+            <p class="clipboardHelp">Ctrl/Shift + click or Multi-select to pick items. Ctrl/Cmd+A, C and V select all, copy and paste.</p>
+        </section>
+    </div>
 
     <button id="backgroundBtn" type="button" aria-controls="backgroundPanel" aria-expanded="false">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></svg>
@@ -212,7 +227,7 @@
     <button id="cancelPageExport" type="button">Cancel</button>
 </dialog>
 <script src="gif-export.js?v=2"></script>
-<script src="script.js?v=storage-sync1"></script>
+<script src="script.js?v=item-clipboard1"></script>
 <script src="presentation.js?v=phonefull10"></script>
 <script src="device-sync.js?v=storage-sync1"></script>
 </body>
